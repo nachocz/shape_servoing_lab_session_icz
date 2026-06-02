@@ -1,0 +1,1001 @@
+\documentclass[11pt,a4paper]{article}
+
+% ----- PACKAGES -----
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathpazo}
+\usepackage{amsmath,amssymb,amsfonts,bm}
+\usepackage{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{colortbl}
+\usepackage{multirow}
+\usepackage[many]{tcolorbox}
+\usepackage{titlesec}
+\usepackage{microtype}
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{caption}
+\usepackage{subcaption}
+\usetikzlibrary{calc,arrows.meta,decorations.pathreplacing,decorations.markings,positioning}
+
+% ----- GEOMETRY & COLORS -----
+\geometry{top=1.2in, bottom=1.2in, left=1in, right=1in}
+
+\definecolor{TitleBlue}{RGB}{26, 61, 109}
+\definecolor{Cat1Red}{RGB}{186, 57, 57}
+\definecolor{Cat2green}{RGB}{32, 120, 115}
+\definecolor{Cat3Purple}{RGB}{110, 48, 114}
+\definecolor{MathBg}{RGB}{245, 247, 250}
+\definecolor{IntuitionGold}{RGB}{184, 134, 11}
+\definecolor{IntuitionBg}{RGB}{253, 248, 233}
+\definecolor{LabGreen}{RGB}{44, 110, 73}
+\definecolor{LabBg}{RGB}{238, 246, 240}
+
+\definecolor{RodOrange}{RGB}{248, 138, 53}
+\definecolor{SampleYellow}{RGB}{231, 198, 73}
+\definecolor{ArmBlue}{RGB}{86, 161, 232}
+\definecolor{Armgreen}{RGB}{52, 196, 165}
+\definecolor{TargetGreen}{RGB}{103, 198, 102}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=TitleBlue,
+    urlcolor=TitleBlue
+}
+
+\titleformat{\section}{\Large\bfseries\color{TitleBlue}}{\thesection}{1em}{}[{\color{TitleBlue}\titlerule}]
+\titleformat{\subsection}{\large\bfseries\color{TitleBlue}}{\thesubsection}{1em}{}
+
+\captionsetup{font=small, labelfont={bf,color=TitleBlue}, textfont=it}
+
+\tcbset{
+    masterbox/.style={
+        enhanced, breakable,
+        fonttitle=\bfseries\large, coltitle=white,
+        attach boxed title to top left={yshift=-2mm, xshift=5mm},
+        boxed title style={sharp corners},
+        boxrule=1pt, arc=3mm,
+        top=15pt, bottom=10pt, left=10pt, right=10pt
+    },
+    mathbox/.style={
+        enhanced,
+        colback=MathBg, colframe=TitleBlue!40,
+        boxrule=0.5pt, arc=2mm, drop fuzzy shadow
+    },
+    notebox/.style={
+        enhanced,
+        colback=TitleBlue!4, colframe=TitleBlue!50,
+        boxrule=0.5pt, arc=1.5mm,
+        left=8pt, right=8pt, top=6pt, bottom=6pt
+    }
+}
+
+\newtcolorbox{intuition}[1][\unskip]{
+    enhanced, breakable,
+    colback=IntuitionBg, colframe=IntuitionGold,
+    boxrule=0.6pt, arc=1.5mm,
+    left=10pt, right=10pt, top=6pt, bottom=8pt,
+    title={\textcolor{white}{\textsf{Intuition} \;\textbar\; #1}},
+    fonttitle=\small\bfseries, coltitle=white,
+    boxed title style={colback=IntuitionGold, sharp corners},
+    attach boxed title to top left={yshift=-2mm, xshift=8pt}
+}
+
+\newtcolorbox{labexercise}[1][\unskip]{
+    enhanced, breakable,
+    colback=LabBg, colframe=LabGreen,
+    boxrule=0.7pt, arc=1.5mm,
+    left=10pt, right=10pt, top=6pt, bottom=8pt,
+    title={\textcolor{white}{\textsf{Lab exercise} \;\textbar\; #1}},
+    fonttitle=\small\bfseries, coltitle=white,
+    boxed title style={colback=LabGreen, sharp corners},
+    attach boxed title to top left={yshift=-2mm, xshift=8pt}
+}
+
+\newtcolorbox{physbox}[1][]{
+    masterbox,
+    title=Category 1 \;\textbar\; Controllability singularities,
+    colback=Cat1Red!5, colframe=Cat1Red,
+    boxed title style={colback=Cat1Red}, #1
+}
+\newtcolorbox{obsbox}[1][]{
+    masterbox,
+    title=Category 2 \;\textbar\; Observability singularities,
+    colback=Cat2green!5, colframe=Cat2green,
+    boxed title style={colback=Cat2green}, #1
+}
+\newtcolorbox{dynbox}[1][]{
+    masterbox,
+    title=Category 3 \;\textbar\; Mechanical instabilities,
+    colback=Cat3Purple!5, colframe=Cat3Purple,
+    boxed title style={colback=Cat3Purple}, #1
+}
+
+\title{\vspace{-2em}\textbf{\Huge An Introduction to\\[0.15em] Jacobian-Based Shape Servoing}\\[0.6em]
+\Large \color{gray} Modelling, estimating, and inverting the interaction Jacobian for
+model-free deformable-object control, and the three ways it fails}
+\author{Lecture notes with an accompanying Python lab}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\noindent \emph{Shape servoing} brings a deformable object to a desired shape by
+moving the robots that grasp it. When no mechanical model of the object is available,
+the central tool is the \emph{interaction Jacobian}: the local linear map from gripper
+motion to shape change, estimated directly from data and then inverted to produce
+commands. These notes develop that idea from the ground up for one concrete planar
+example: two grippers reshaping an elastic rod. We set up the actuation and feature
+spaces, examine how the object's shape is represented, derive the Jacobian model and
+its pseudo-inverse, estimate the Jacobian (offline by regression, online by the Broyden
+update), and analyse the three classical ways the control loop fails:
+controllability, observability, and mechanical instabilities. Each mathematical object
+is introduced with a short ``intuition'' box, and each section closes with a short
+Python exercise from the accompanying lab so that the reader builds a working shape
+controller step by step.
+\end{abstract}
+
+\vspace{1em}
+\tableofcontents
+\vspace{1.5em}
+
+\begin{tcolorbox}[notebox]
+\textbf{Notation at a glance.}
+$x$ is the rod's \emph{true physical state}, the equilibrium configuration it settles
+into; it is the output of the plant and is not measured directly.
+$s\in\mathbb{R}^{n}$ is the \emph{feature} vector that a perception step extracts from $x$
+($n=10$), the finite state the controller works with.
+$r\in\mathbb{R}^{m}$ is the \emph{actuation} vector we command ($m=6$), the end-effector
+(EE) pose of the two grippers.
+$s^{*}$ is the target and $e=s^{*}-s$ the shape error.
+$J\in\mathbb{R}^{n\times m}$ is the \emph{true} interaction Jacobian ($\dot s = J\dot r$,
+set by the object's mechanics and unknown to the controller), and $\hat J$ is its estimate.
+$J^{+}$ denotes the Moore--Penrose pseudo-inverse.
+\end{tcolorbox}
+
+% ===========================================================
+\section{Setup}
+\label{sec:setup}
+
+Two planar arms hold an elastic rod by its endpoints. Each gripper has three independent
+degrees of freedom (DoF): two translations and one orientation. They are collected in the
+end-effector (EE) pose vector
+\[
+    r \;=\; [\,x_L,\, y_L,\, \theta_L,\;\; x_R,\, y_R,\, \theta_R\,]^{\top} \;\in\; \mathbb{R}^{m},
+    \qquad m = 6.
+\]
+The rod responds with the shape that minimises its bending and stretching energy under
+the two clamped boundary conditions. This equilibrium shape is the rod's true physical
+state $x$. The controller never sees $x$ directly: a perception step (a camera and feature
+extraction) reduces it to a finite feature vector. Here we sample five points along the
+rod (yellow dots in Figure~\ref{fig:setup}) and stack their planar coordinates into the
+feature vector
+\[
+    s \;=\; [\,x_1, y_1,\; x_2, y_2,\; \dots,\; x_5, y_5\,]^{\top} \;\in\; \mathbb{R}^{n},
+    \qquad n = 2M = 10 \ \ (M=5).
+\]
+The control problem is to find an EE pose $r$ such that $s$ matches a target value $s^{*}$.
+
+\begin{tcolorbox}[notebox]
+\textbf{One choice among many.} The pair $(r,\,s)$ used here is a simple example of an
+\emph{actuation space} and a \emph{feature space}. Other definitions are possible: a 3D
+actuation with three translation and three rotation DoF, or a feature vector $s$ built
+from edge vectors, curvatures, contour descriptors, or visual feature descriptors rather
+than 2D point coordinates. We adopt the $(r,s)$ above for concreteness;
+\S\ref{sec:representation} discusses alternative choices of $s$ and their properties.
+\end{tcolorbox}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.82\linewidth]{figs/fig_setup.png}
+    \caption{The control problem. Two grippers (blue, green squares) clamp an elastic
+    rod (orange). Five points sampled along the rod (yellow) form the measured state
+    $s$. The target shape (green) and its sampled state $s^{*}$ define where we want the
+    rod to be; the task is to bring $s$ to $s^{*}$.}
+    \label{fig:setup}
+\end{figure}
+
+\noindent The controller has no physical model of the rod: no bending stiffness, no mass,
+no knowledge of the boundary conditions. Everything it needs about the rod's local
+response is obtained from measured geometric data.
+
+The system runs in two phases, shown in Figures~\ref{fig:offline} and~\ref{fig:online}.
+In the \emph{offline} phase, before any control, the robots execute a short calibration
+sequence (small end-effector moves applied one degree of freedom at a time), and the
+measured responses are fit by least squares into an initial Jacobian estimate
+$\hat J^{(0)}$. In the \emph{online} phase, the controller compares the measured features
+$s$ with the target $s^{*}$, turns the error $e$ into an action $\Delta r$ through the
+inverse Jacobian, the robots apply it as the end-effector pose $r$ that holds the rod, the
+rod settles to a new true state $x$, and the perception block maps $x$ to the next
+features $s$. A Broyden estimator refines $\hat J$ online from the same action
+$\Delta r$ and the measured response $\Delta s$. Each block is developed in turn:
+\S\ref{sec:representation} the feature extraction, \S\ref{sec:jacobian} the controller,
+and \S\ref{sec:estimation} the estimator.
+
+\begin{figure}[h!]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[>=Latex, font=\small,
+  blk/.style={draw=TitleBlue, line width=0.8pt, rounded corners=2pt, fill=TitleBlue!7,
+              align=center, inner sep=5pt, minimum height=1.5cm, minimum width=3.5cm},
+  fit/.style={draw=Cat2green, line width=0.8pt, rounded corners=2pt, fill=Cat2green!8,
+              align=center, inner sep=5pt, minimum height=1.5cm, minimum width=3.8cm},
+  sig/.style={->, line width=0.9pt}]
+  \node[blk] (cal) at (0,0)    {Calibration sequence:\\command small EE-pose\\moves $\Delta r_1,\dots,\Delta r_K$\\(one DoF at a time)};
+  \node[blk] (sys) at (6.0,0)  {Robots, rod, and\\perception\\(measure each $\Delta s_k$)};
+  \node[fit] (fit) at (11.8,0) {Stack $\Delta R,\Delta S$;\\least-squares fit\\$\hat J^{(0)}=\Delta S\,\Delta R^{+}$};
+  \draw[sig] (cal) -- node[above]{$\Delta r_k$} (sys);
+  \draw[sig] (sys) -- node[above]{$\Delta s_k$} (fit);
+  \draw[sig] (fit.east) -- ++(1.9,0) node[right, inner sep=2pt]{$\hat J^{(0)}$};
+\end{tikzpicture}}
+\caption{\textbf{Offline initialisation.} The robots run a calibration sequence, moving
+one end-effector degree of freedom at a time; each commanded move $\Delta r_k$ and its
+measured feature response $\Delta s_k$ are stacked into $\Delta R,\Delta S$ and fit by
+least squares to give the initial Jacobian estimate $\hat J^{(0)}$, which initialises the
+online loop.}
+\label{fig:offline}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[>=Latex, font=\small,
+  blk/.style={draw=TitleBlue, line width=0.8pt, rounded corners=2pt, fill=TitleBlue!7,
+              align=center, inner sep=4pt, minimum height=1.1cm},
+  est/.style={draw=Cat2green, line width=0.8pt, rounded corners=2pt, fill=Cat2green!8,
+              align=center, inner sep=4pt, minimum height=1.2cm, minimum width=4.0cm},
+  sum/.style={draw=TitleBlue, line width=0.9pt, circle, minimum size=7mm, inner sep=0pt},
+  sig/.style={->, line width=0.8pt},
+  lab/.style={above, align=center, font=\small}]
+
+  % --- forward path ---
+  \node[sum] (sum) at (0,0) {};
+  \node[blk, minimum width=2.8cm] (ctrl) at (3.4,0)  {Controller\\$\Delta r=\alpha\,\hat J^{+}e$};
+  \node[blk, minimum width=1.9cm] (rob)  at (7.0,0)  {Robots};
+  \node[blk, minimum width=2.4cm] (rod)  at (10.6,0) {Deformable\\rod (plant)};
+  \node[blk, minimum width=2.9cm] (perc) at (14.4,0) {Perception\\(camera $+$ CV)};
+
+  \node (ref) at (-1.9,0) {$s^{*}$};
+  \draw[sig] (ref)  -- node[pos=0.5, above, font=\small]{$+$} (sum);
+  \draw[sig] (sum)  -- node[lab]{$e=s^{*}\!-\!s$} (ctrl);
+  \draw[sig] (ctrl) -- node[lab]{$\Delta r$\\[-3pt]{\scriptsize action}} (rob);
+  \draw[sig] (rob)  -- node[lab]{$r$\\[-3pt]{\scriptsize EE pose}} (rod);
+  \draw[sig] (rod)  -- node[lab]{$x$\\[-3pt]{\scriptsize true state}} (perc);
+  \coordinate (sout) at (17.8,0);
+  \draw[sig] (perc) -- node[lab]{$s$\\[-3pt]{\scriptsize features}} (sout);
+
+  % --- negative feedback along the bottom ---
+  \draw[line width=0.8pt] (sout) -- (17.8,-3.4) -- (0,-3.4);
+  \draw[sig] (0,-3.4) -- node[pos=0.92, right, font=\small]{$-$} (sum);
+
+  % --- online Jacobian estimator ---
+  \node[est] (est) at (5.7,-2.0) {Jacobian estimator\\online Broyden update\\(initialised with $\hat J^{(0)}$)};
+  \fill[TitleBlue] (5.3,0) circle (1.4pt);
+  \fill[TitleBlue] (16.6,0) circle (1.4pt);
+  \draw[sig] (4.2,-1.4) -- node[left, pos=0.5, font=\small]{$\hat J$} (4.2,-0.55);
+  \draw[sig] (5.3,0) -- (5.3,-1.4);
+  \draw[sig] (16.6,0) -- (16.6,-2.0) -- node[above, pos=0.16, font=\small]{$\Delta s$} (est.east);
+\end{tikzpicture}}
+\caption{\textbf{Online control loop.} The forward path (blue) turns the shape error
+$e=s^{*}-s$ into an action $\Delta r$, which the robots apply as the end-effector pose
+$r$ holding the rod; the rod settles to a true state $x$, which the perception block maps
+to the measured features $s$, fed back (with a minus sign) to form the next error. The
+estimator (green) refines the interaction Jacobian $\hat J$ from the action $\Delta r$ and
+the measured response $\Delta s$, starting from the offline estimate $\hat J^{(0)}$.}
+\label{fig:online}
+\end{figure}
+
+\begin{labexercise}[\texttt{ex1\_setup}]
+Build the two spaces and the error. Assemble a nominal EE pose $r$ and a target pose,
+solve and sample both rod shapes to obtain $s$ and $s^{*}$, and compute the initial
+shape error $e=s^{*}-s$ and its norm. Visualise the current rod, its sampled state, the
+grippers, and the target. (See \texttt{code/ex1\_setup\_*.py}.)
+\end{labexercise}
+
+% ===========================================================
+\section{Shape representation}
+\label{sec:representation}
+
+In \S\ref{sec:setup} we used 2D point coordinates to define $s$. That was one choice among
+several reasonable ones, and the choice matters: it determines which shape changes the
+controller can \emph{perceive}, and therefore which shape changes the Jacobian can
+describe.
+
+\subsection*{Defining \texorpdfstring{$s$}{s} and \texorpdfstring{$\dot s$}{ds/dt}}
+
+A shape representation is a smooth map from the rod's physical configuration to a finite
+feature vector $s\in\mathbb{R}^{n}$. Its time derivative,
+\[
+    \dot s \;=\; \frac{\mathrm{d}s}{\mathrm{d}t},
+\]
+is the velocity in feature space. For the linear control model of \S\ref{sec:jacobian}
+($\dot s = J\dot r$) to make sense, $s$ need only be a smooth function of the rod's
+configuration. Beyond that, the dimension $n$, the units, and the invariances of $s$ are
+free design choices.
+
+\begin{tcolorbox}[notebox]
+\textbf{Physical reality vs.\ controller view.} The rod has a real, continuous shape:
+a curve with infinitely many points. The controller only sees the finite vector $s$
+computed from that curve. Different curves can produce the same $s$, and the same curve
+can produce different values of $s$ depending on the chosen representation.
+\end{tcolorbox}
+
+\noindent We now introduce three common choices of features to illustrate how they carry
+different information and represent shapes differently.
+
+\begin{figure}[h!]
+\centering
+\begin{subfigure}[t]{0.32\linewidth}
+\centering
+\begin{tikzpicture}[scale=0.9]
+    \draw[RodOrange, line width=1.6pt]
+        plot[smooth, tension=0.7] coordinates
+        {(-1.5,1.0) (-1.6,0.2) (-1.2,-0.5) (-0.4,-0.95) (0.4,-0.95) (1.2,-0.5) (1.6,0.2) (1.5,1.0)};
+    \filldraw[ArmBlue]   (-1.5,1.0)  circle (3pt);
+    \filldraw[Armgreen]   (1.5,1.0)   circle (3pt);
+    \foreach \p in {(-1.6,0.2),(-0.7,-0.85),(0,-1.0),(0.7,-0.85),(1.6,0.2)} {
+        \filldraw[SampleYellow] \p circle (2.6pt);
+    }
+    \node[SampleYellow, font=\scriptsize] at (-1.65,0.55) {$(x_1,y_1)$};
+    \node[SampleYellow, font=\scriptsize] at (0.0,-1.35) {$(x_3,y_3)$};
+    \node[SampleYellow, font=\scriptsize] at (1.75,0.55) {$(x_5,y_5)$};
+    \draw[gray!50, dashed] (-2.2,-1.4) -- (2.2,-1.4);
+    \node[font=\footnotesize, gray] at (0,-1.7) {world frame};
+\end{tikzpicture}
+\caption{\textbf{Point coordinates.}\\ $s = [\,x_i,y_i\,]_{i=1}^{5}$. Each entry is a
+position in the world frame. If the object moves rigidly, changing position and
+orientation without deforming, every entry of $s$ changes, so this representation
+registers rigid motion as a shape change.}
+\label{fig:rep-points}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\linewidth}
+\centering
+\begin{tikzpicture}[scale=0.9]
+    \draw[RodOrange, line width=1.6pt]
+        plot[smooth, tension=0.7] coordinates
+        {(-1.5,1.0) (-1.6,0.2) (-1.2,-0.5) (-0.4,-0.95) (0.4,-0.95) (1.2,-0.5) (1.6,0.2) (1.5,1.0)};
+    \foreach \p in {(-1.6,0.2),(-0.7,-0.85),(0,-1.0),(0.7,-0.85),(1.6,0.2)} {
+        \filldraw[SampleYellow!70] \p circle (1.8pt);
+    }
+    \draw[ArmBlue, -{Latex[length=2.5mm]}, line width=1.2pt] (-1.6,0.2) -- (-0.7,-0.85);
+    \draw[ArmBlue, -{Latex[length=2.5mm]}, line width=1.2pt] (-0.7,-0.85) -- (0,-1.0);
+    \draw[ArmBlue, -{Latex[length=2.5mm]}, line width=1.2pt] (0,-1.0) -- (0.7,-0.85);
+    \draw[ArmBlue, -{Latex[length=2.5mm]}, line width=1.2pt] (0.7,-0.85) -- (1.6,0.2);
+    \node[ArmBlue, font=\scriptsize] at (-1.4,-0.35) {$\mathbf{e}_1$};
+    \node[ArmBlue, font=\scriptsize] at (1.4,-0.35) {$\mathbf{e}_4$};
+    \draw[gray!60, -{Latex[length=1.8mm]}] (-2.1,1.3) -- (-1.6,1.3);
+    \draw[gray!60, -{Latex[length=1.8mm]}] (-2.1,1.3) -- (-2.1,1.7);
+    \node[font=\tiny, gray!70] at (-1.45,1.3) {$x$};
+    \node[font=\tiny, gray!70] at (-2.1,1.85) {$y$};
+    \draw[gray!50, dashed] (-2.2,-1.4) -- (2.2,-1.4);
+    \node[font=\footnotesize, gray] at (0,-1.7) {invariant to translation};
+\end{tikzpicture}
+\caption{\textbf{Edge vectors.}\\ $\mathbf{e}_i = p_{i+1}-p_i$. A rigid translation
+leaves the edge vectors unchanged: the rod could be carried five metres to the right
+and $s$ would be identical. A rigid \emph{rotation}, however, does change $s$, because
+every edge vector rotates with the rod. Edge vectors are therefore invariant to
+translation but not to rotation.}
+\label{fig:rep-edges}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\linewidth}
+\centering
+\begin{tikzpicture}[scale=0.9]
+    \draw[RodOrange, line width=1.6pt]
+        plot[smooth, tension=0.7] coordinates
+        {(-1.5,1.0) (-1.6,0.2) (-1.2,-0.5) (-0.4,-0.95) (0.4,-0.95) (1.2,-0.5) (1.6,0.2) (1.5,1.0)};
+    \foreach \p in {(-1.6,0.2),(-0.7,-0.85),(0,-1.0),(0.7,-0.85),(1.6,0.2)} {
+        \filldraw[SampleYellow!70] \p circle (1.8pt);
+    }
+    \draw[Cat3Purple, line width=1.3pt]
+        ($(-1.6,0.2)+(-67+180:0.35)$) -- ($(-1.6,0.2)+(-67:0.35)$);
+    \draw[Cat3Purple!50, line width=0.5pt, dashed] (-1.6,0.2) -- ++(0:0.4);
+    \draw[Cat3Purple!70, line width=0.6pt]
+        (-1.6,0.2) ++(0:0.22) arc (0:-67:0.22);
+    \node[Cat3Purple, font=\scriptsize] at ($(-1.6,0.2)+(-33:0.55)$) {$\theta_1$};
+    \draw[Cat3Purple, line width=1.3pt]
+        ($(-0.7,-0.85)+(-37+180:0.35)$) -- ($(-0.7,-0.85)+(-37:0.35)$);
+    \draw[Cat3Purple, line width=1.3pt]
+        ($(0,-1.0)+(180:0.35)$) -- ($(0,-1.0)+(0:0.35)$);
+    \node[Cat3Purple, font=\scriptsize] at (0,-1.32) {$\theta_3\!=\!0$};
+    \draw[Cat3Purple, line width=1.3pt]
+        ($(0.7,-0.85)+(37+180:0.35)$) -- ($(0.7,-0.85)+(37:0.35)$);
+    \draw[Cat3Purple, line width=1.3pt]
+        ($(1.6,0.2)+(67+180:0.35)$) -- ($(1.6,0.2)+(67:0.35)$);
+    \draw[Cat3Purple!50, line width=0.5pt, dashed] (1.6,0.2) -- ++(180:0.4);
+    \draw[Cat3Purple!70, line width=0.6pt]
+        (1.6,0.2) ++(180:0.22) arc (180:180+67:0.22);
+    \node[Cat3Purple, font=\scriptsize] at ($(1.6,0.2)+(180+33:0.55)$) {$\theta_5$};
+    \draw[gray!50, dashed] (-2.2,-1.4) -- (2.2,-1.4);
+    \node[font=\footnotesize, gray] at (0,-1.7) {invariant to rigid motion};
+\end{tikzpicture}
+\caption{\textbf{Curvature (turning angles).}\\ $\theta_i$ is the tangent direction at
+each sample; the curvature feature is the difference between consecutive directions,
+$\kappa_i = \theta_{i+1}-\theta_i$. Because both rigid translation and rigid rotation
+leave these differences unchanged, $s$ then represents only the rod's intrinsic shape,
+not its position or orientation: it is invariant to rigid motion.}
+\label{fig:rep-curv}
+\end{subfigure}
+\caption{Three ways to summarise the same U-shape with a finite vector. Each choice
+trades information about pose for invariance to rigid motion.}
+\label{fig:representations}
+\end{figure}
+
+\subsection*{What changes from one representation to the next}
+
+The three representations carry progressively less information about where the rod sits
+in the world, and progressively more about its intrinsic shape:
+
+\begin{itemize}
+    \item \textbf{Point coordinates.} A pure translation of the rod by $0.20$ shifts every
+    $x_i$ by $0.20$, so the controller sees a large error. This is the representation used
+    in these notes: $10$-dimensional and easy to compare against a target.
+    \item \textbf{Edge vectors.} Each entry is $\mathbf{e}_i = p_{i+1}-p_i$. A pure
+    translation now leaves $s$ unchanged; a rigid rotation does not, because the edge
+    vectors rotate with the rod.
+    \item \textbf{Curvature (turning angles).} Each entry is the turning angle between
+    consecutive edges, $\kappa_i = \theta_{i+1}-\theta_i$. Both rigid translation and
+    rigid rotation leave $s$ unchanged; only an actual change in shape affects $s$.
+\end{itemize}
+
+\subsection*{The U-shape test}
+
+Take a fixed physical U-shape and move it rigidly, translating and rotating it without
+deforming it. A controller using point coordinates sees a large change in state; one
+using curvature sees no change at all. Figure~\ref{fig:u-shape-verdict} makes this
+concrete with numbers.
+
+\begin{figure}[h!]
+\centering
+\begin{tikzpicture}[scale=0.62]
+    \begin{scope}[xshift=-4.4cm]
+        \draw[TitleBlue!50, line width=0.6pt, dashed] (-2.3,-1.6) rectangle (2.3,1.6);
+        \node[anchor=south, font=\small\bfseries, TitleBlue] at (0,1.7) {Original pose};
+        \draw[RodOrange, line width=1.6pt]
+            plot[smooth, tension=0.7] coordinates
+            {(-1.5,1.0) (-1.6,0.2) (-1.2,-0.5) (-0.4,-0.95) (0.4,-0.95) (1.2,-0.5) (1.6,0.2) (1.5,1.0)};
+        \foreach \p in {(-1.6,0.2),(-0.7,-0.85),(0,-1.0),(0.7,-0.85),(1.6,0.2)} {
+            \filldraw[SampleYellow] \p circle (2.4pt);
+        }
+        \filldraw[ArmBlue] (-1.5,1.0) circle (2.8pt);
+        \filldraw[Armgreen] (1.5,1.0)  circle (2.8pt);
+    \end{scope}
+    \draw[->, gray!70, line width=1pt] (-1.6,0) -- (1.6,0);
+    \node[gray, font=\footnotesize, anchor=south] at (0, 0.1) {rigid motion};
+    \node[gray, font=\footnotesize, anchor=north] at (0,-0.05) {(rotate $+20^\circ$, shift)};
+    \begin{scope}[xshift=4.4cm]
+        \draw[TitleBlue!50, line width=0.6pt, dashed] (-2.3,-1.6) rectangle (2.3,1.6);
+        \node[anchor=south, font=\small\bfseries, TitleBlue] at (0,1.7) {After rigid motion};
+        \begin{scope}[xshift=0.3cm, yshift=-0.15cm, rotate=20]
+            \draw[RodOrange, line width=1.6pt]
+                plot[smooth, tension=0.7] coordinates
+                {(-1.5,1.0) (-1.6,0.2) (-1.2,-0.5) (-0.4,-0.95) (0.4,-0.95) (1.2,-0.5) (1.6,0.2) (1.5,1.0)};
+            \foreach \p in {(-1.6,0.2),(-0.7,-0.85),(0,-1.0),(0.7,-0.85),(1.6,0.2)} {
+                \filldraw[SampleYellow] \p circle (2.4pt);
+            }
+            \filldraw[ArmBlue] (-1.5,1.0) circle (2.8pt);
+            \filldraw[Armgreen] (1.5,1.0)  circle (2.8pt);
+        \end{scope}
+    \end{scope}
+\end{tikzpicture}
+
+\vspace{0.4em}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{@{} l c c c @{}}
+\toprule
+\textbf{Representation} & \textbf{Before} & \textbf{After} & $\bm{\|\Delta s\|}$ \\
+\midrule
+Sample 1, point coords $(x_1,y_1)$
+& $(-1.60,\;0.20)$
+& $(-1.21,\;-0.42)$
+& \multirow{2}{*}{\textcolor{Cat1Red}{\textbf{large}}} \\
+Sample 3, point coords $(x_3,y_3)$
+& $(\phantom{-}0.00,\;-1.00)$
+& $(\phantom{-}0.64,\;-0.94)$
+& \\
+\midrule
+Curvature $\kappa_i=\theta_{i+1}-\theta_i$, deg
+& $(30,\;37,\;37,\;30)$
+& $(30,\;37,\;37,\;30)$
+& \textcolor{TargetGreen!50!black}{\textbf{0}} \\
+\bottomrule
+\end{tabular}
+\caption{The same physical U-shape, before and after a rigid motion (translation and
+rotation). Point-coordinate features change substantially; curvature features are
+identical. A controller using point coordinates sees a change in state; one using
+curvature sees none.}
+\label{fig:u-shape-verdict}
+\end{figure}
+
+No choice of $s$ is universally correct; it depends on what the controller must achieve.
+Use point coordinates when the task cares about \emph{where} the rod is; use a
+rigid-motion-invariant representation when only the shape matters. The choice of $s$ also
+reshapes the Jacobian: a gripper motion that produces $\dot s \neq 0$ under one
+representation may produce $\dot s = 0$ under another. This directly affects the
+observability failure mode of \S\ref{sec:taxonomy}.
+
+Finally, representations can be combined. For instance, $s$ may stack both point
+coordinates and curvatures,
+\[
+    s=[\,x_1,y_1,\dots,x_M,y_M,\;\; \theta_{2}-\theta_1,\dots,\theta_{M}-\theta_{M-1}\,]^{\top}.
+\]
+
+\begin{labexercise}[\texttt{ex2\_representation}]
+Implement the three representations (point coordinates, edge vectors, and curvature)
+as functions of the sampled points. Apply a rigid motion (translation, then
+translation with rotation) to a U-shape and measure $\|\Delta s\|$ for each
+representation, reproducing the hierarchy of Figure~\ref{fig:u-shape-verdict}.
+(See \texttt{code/ex2\_representation\_*.py}.)
+\end{labexercise}
+
+% ===========================================================
+\section{The Jacobian model}
+\label{sec:jacobian}
+
+\subsection{The local linear map}
+The controller's job is to bring $s$ to $s^{*}$. Without a model of the rod, we
+approximate the map $r\mapsto s$ locally by its derivative, the \emph{interaction
+Jacobian} $J(r)\in\mathbb{R}^{n\times m}$ (here $n=10$, $m=6$):
+\begin{tcolorbox}[mathbox]
+\begin{equation}
+    \dot s \;=\; J(r)\,\dot r .
+    \label{eq:fwd}
+\end{equation}
+\end{tcolorbox}
+\noindent Throughout this section we treat $J$ as if it were known; \S\ref{sec:estimation}
+explains how it is estimated from data as $\hat J$, and the formulas below apply
+unchanged with $\hat J$ in place of $J$.
+
+\begin{intuition}[What a Jacobian is]
+A Jacobian is the matrix version of the \emph{slope} of a scalar function. For a scalar
+$f(x)$, the slope $\mathrm{d}f/\mathrm{d}x$ says how the output moves when the input
+changes by a small amount. For a vector-valued $f$, the slope is a matrix whose entry
+$J_{ij}$ says how output $i$ moves when input $j$ changes. Here $J_{ij}$ answers:
+\emph{if I move gripper DoF $j$ by, say, $0.01$, by how much does sampled coordinate $i$
+shift?} Column $j$ is the shape change produced by actuating DoF $j$ alone.
+Figure~\ref{fig:jacobian} shows $J$ as a heat-map of these columns.
+\end{intuition}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.62\linewidth]{figs/fig_jacobian.png}
+    \caption{The interaction Jacobian as a heat-map. The output $\dot s\in\mathbb{R}^{10}$
+    runs down the rows and the input $\dot r\in\mathbb{R}^{6}$ across the columns; cell
+    $(i,j)$ is $\partial s_i/\partial r_j$, the influence of gripper DoF $j$ on feature
+    $i$.}
+    \label{fig:jacobian}
+\end{figure}
+
+\subsection{Span, rank, and conditioning}
+
+To use Eq.~\eqref{eq:fwd} for control we must invert it: instead of asking how a gripper
+motion $\dot r$ produces a feature change $\dot s$, we ask which action $\dot r$ produces
+a desired $\dot s$ (one proportional to the error $s^{*}-s$). This requires $J$ to be
+well-behaved, in a sense the following definitions make precise.
+
+\begin{intuition}[\emph{Span}: which shape changes the grippers can reach]
+The column span of $J$ is the set of all $\dot s$ that some choice of $\dot r$ can
+produce. Each column is the shape change from perturbing one gripper DoF; together the
+six columns span at most a $6$-dimensional subspace of the $10$-dimensional shape
+space. Shape changes inside the span can be commanded; those outside it cannot. A
+well-behaved $J$ has a span that contains the deformation direction the controller needs,
+i.e.\ the direction proportional to $s^{*}-s$.
+\end{intuition}
+
+\begin{intuition}[\emph{Rank}: the number of genuinely independent input directions]
+The rank of $J$ is the dimension of its column span. A $10\times 6$ Jacobian has rank at
+most $6$; full column rank ($\mathrm{rank}(J)=6$) means each gripper DoF contributes a
+shape change the others cannot reproduce. When the rank drops, there exist actions
+$\dot r\neq 0$ with $\dot s = J\dot r = 0$: the grippers move, but the measured shape does
+not.
+\end{intuition}
+
+A finer analysis comes from the singular value decomposition (SVD):
+\begin{tcolorbox}[mathbox]
+\begin{equation}
+    J \;=\; U\,\Sigma\,V^{\top},\qquad
+    \Sigma = \mathrm{diag}(\sigma_1,\dots,\sigma_6),\qquad
+    \sigma_1 \geq \dots \geq \sigma_6 \geq 0.
+\end{equation}
+\end{tcolorbox}
+
+\begin{intuition}[\emph{Singular values} $\sigma_i$: the gains of independent channels]
+The SVD reorganises $J$ into six independent channels. Each maps a particular combination
+of gripper DoF (a column of $V$) to a particular shape change (a column of $U$), with
+$\sigma_i$ as the scalar gain on that channel.
+
+\smallskip
+\noindent\textit{Scalar example.} With a single input and a single output (a $1\times 1$
+Jacobian), say $J=2.5$, the only singular value is $\sigma_1=2.5$: an input $\dot r=0.01$
+gives an output $0.025$. To invert, $J^{+}=1/\sigma_1=0.4$. If instead $\sigma_1=0.001$,
+producing the same output needs an input of $25$, an amplification by a factor of $1000$.
+At $\sigma_1=0$ the output is unreachable and the inverse does not exist. The matrix case
+behaves the same
+way along each channel: every $\sigma_i$ must be bounded away from zero for $J^{+}$ to be
+well conditioned.
+\end{intuition}
+
+The singular values yield two summary quantities:
+\begin{tcolorbox}[mathbox]
+\begin{equation}
+    w \;=\; \sqrt{\det(JJ^{\top})} \;=\; \prod_i \sigma_i,
+    \qquad
+    \kappa \;=\; \sigma_{\max}/\sigma_{\min}.
+\end{equation}
+\end{tcolorbox}
+
+\begin{intuition}[\emph{Manipulability} $w$ and \emph{condition number} $\kappa$]
+$w$ is the product of all singular values, equal to the volume of the ellipsoid of shape
+changes reachable by a small all-DoF perturbation. If any $\sigma_i\to 0$ the ellipsoid
+collapses and $w\to 0$. Here $w$ measures the controller's overall capacity to actuate $s$
+in independent directions: \textbf{larger $w$ is better, and $w=0$ means at least one
+direction of $s$ can no longer be actuated.}
+
+\smallskip
+\noindent $\kappa$ is the ratio of the easiest to the hardest direction to actuate
+(largest over smallest $\sigma_i$). $\kappa=1$ means every direction responds equally;
+$\kappa\to\infty$ as $\sigma_{\min}\to 0$. \textbf{Smaller $\kappa$ is better; a very
+large $\kappa$ signals a direction that produces almost no change in $s$.}
+\S\ref{sec:taxonomy} tracks $\sigma_{\min}$, $w$, and $\kappa$ together as they collapse
+near a singularity.
+\end{intuition}
+
+\subsection{Closing the loop}
+
+The controller closes the loop by inverting the local model. A clean inverse $J^{-1}$
+exists only for a square, full-rank matrix. Here $J\in\mathbb{R}^{n\times m}$ with
+$n=10>m=6$: it is rectangular (more shape features than actuation DoF) and therefore not
+invertible in the usual sense. We use the Moore--Penrose pseudo-inverse $J^{+}$:
+\begin{tcolorbox}[mathbox]
+\begin{equation}
+    \Delta r \;=\; \alpha\, J^{+}(s^{*}-s),
+    \qquad J^{+} = (J^{\top}J)^{-1}J^{\top}.
+    \label{eq:ctrl}
+\end{equation}
+\end{tcolorbox}
+
+\begin{intuition}[The \emph{pseudo-inverse} $J^{+}$]
+For a tall, full-column-rank $J$, the Moore--Penrose pseudo-inverse
+$J^{+}=(J^{\top}J)^{-1}J^{\top}$ is the best linear substitute for an inverse: given an
+error $e=s^{*}-s$, the step $J^{+}e$ is the $\Delta r$ whose predicted shape change
+$J\Delta r$ is closest to $e$ in the least-squares sense. In SVD coordinates $J^{+}$ acts
+on channel $i$ with gain $1/\sigma_i$. This is why a small $\sigma_i$ in $J$ becomes a
+large gain in $J^{+}$: the controller commands large gripper motions precisely along the
+directions in which the rod responds least.
+\end{intuition}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.92\linewidth]{figs/fig_control.png}
+    \caption{The closed loop in action, with a small gain $\alpha=0.05$.
+    \emph{Left:} the shape error $\|e\|$ falls smoothly and steadily towards zero as
+    the pseudo-inverse step $\Delta r=\alpha J^{+}e$ is applied and the rod is
+    re-measured. \emph{Right:} the commanded action $\Delta r_j$ at each iteration,
+    which shrinks to zero as the error vanishes.}
+    \label{fig:closed-loop}
+\end{figure}
+
+\begin{labexercise}[\texttt{ex3\_jacobian}]
+Estimate $J$ at the nominal EE pose by finite differences (move each DoF a little), read
+its rank, manipulability $w$, and condition number $\kappa$ off the singular values, then
+close the loop with $\Delta r=\alpha J^{+}(s^{*}-s)$ and watch the error decay as in
+Figure~\ref{fig:closed-loop}. (See \texttt{code/ex3\_jacobian\_*.py}.)
+\end{labexercise}
+
+% ===========================================================
+\section{Estimating \texorpdfstring{$J$}{J}}
+\label{sec:estimation}
+
+So far we have treated $J$ as known. In reality $J(r)$ is unknown and must be estimated
+from data. We first compute an initial estimate before the control loop starts, then
+update it online as the loop runs. \textbf{From now on $J$ denotes the true Jacobian,
+which the controller cannot observe, and $\hat J$ its estimate.}
+
+\subsection{Offline estimation: regression from calibration data}
+\label{sec:offline}
+
+Before any closed-loop control begins, the controller commands a sequence of small
+calibration motions and records the rod's response. We move each gripper DoF
+independently at four amplitudes, giving $24$ measured pairs in total. Each pair is
+$(\Delta r_k,\,\Delta s_k)$ with
+\[
+    \Delta r_k = r_k - r_0, \qquad \Delta s_k = s_k - s_0.
+\]
+Stacking these pairs column-wise gives the data matrices
+\[
+    \Delta R = [\Delta r_1, \dots, \Delta r_{24}] \in \mathbb{R}^{6 \times 24},
+    \qquad
+    \Delta S = [\Delta s_1, \dots, \Delta s_{24}] \in \mathbb{R}^{10 \times 24}.
+\]
+The initial estimate is the linear map that best explains $\Delta S \approx \hat J\,\Delta R$
+in a least-squares sense:
+\begin{tcolorbox}[mathbox]
+\begin{equation}
+    \hat J^{(0)} \;=\; \arg\min_{\hat J}\, \|\Delta S - \hat J\,\Delta R\|_F^2
+    \;=\; \Delta S\,\Delta R^{+},
+    \label{eq:regression}
+\end{equation}
+\end{tcolorbox}
+where $\Delta R^{+} = \Delta R^{\top}(\Delta R\,\Delta R^{\top})^{-1}$ is the
+Moore--Penrose pseudo-inverse of the calibration matrix $\Delta R$ (assuming the
+calibration motions span all six DoF, which we guarantee by actuating each DoF
+separately). The result is a
+$10\times 6$ matrix like the one in Figure~\ref{fig:jacobian}, with one column per gripper
+DoF.
+
+\begin{intuition}[Why this regression works]
+Each calibration motion is a small experiment: we moved the grippers by $\Delta r_k$ and
+measured the response $\Delta s_k$. If the rod were exactly linear we would have
+$\Delta s_k = J\Delta r_k$ for one common $J$ in every experiment. The rod is only
+approximately linear over the calibration amplitudes, so the $24$ equations cannot all hold
+exactly; we ask instead for the single $\hat J$ that minimises the total squared
+mismatch. Equation~\eqref{eq:regression} is the closed-form solution to that
+least-squares problem.
+\end{intuition}
+
+\subsection{Online update: the Broyden rule}
+\label{sec:online}
+
+The offline estimate is local: it is accurate near the initial configuration $r_0$ where
+it was measured, but as the control loop runs and the rod deforms, the true $J(r)$
+changes and $\hat J^{(0)}$ loses accuracy. To keep $\hat J$ current, the controller updates
+it at every iteration using the data the loop already produces.
+
+\smallskip
+At iteration $k$ the robot commanded a step $\Delta r$ and observed a shape change
+$\Delta s$. If $\hat J$ were exact we would have $\Delta s = \hat J\,\Delta r$; in general
+there is a residual $\Delta s - \hat J\,\Delta r\neq 0$ quantifying what the estimate
+failed to predict. The \emph{Broyden update} corrects $\hat J$ to absorb that residual:
+\begin{tcolorbox}[mathbox]
+\begin{equation}
+    \hat J^{(k+1)} \;=\; \hat J^{(k)} \;+\; \frac{\big(\Delta s - \hat J^{(k)}\,\Delta r\big)\,\Delta r^{\top}}{\Delta r^{\top}\,\Delta r},
+    \label{eq:broyden}
+\end{equation}
+\end{tcolorbox}
+with $\Delta r = r^{(k+1)} - r^{(k)}$ and $\Delta s = s^{(k+1)} - s^{(k)}$.
+
+\begin{intuition}[What Broyden is doing]
+The numerator is the prediction error: what the rod actually did, minus what $\hat J$
+predicted. The outer product with $\Delta r^{\top}$ projects that error back along the
+direction just moved, and the denominator $\|\Delta r\|^{2}$ normalises by the size of the
+step. Adding this rank-one correction yields the updated $\hat J^{(k+1)}$ used at the next
+step.
+
+\smallskip
+\noindent The update is the multivariable generalisation of a secant slope: with no
+analytical model of the rod, we refine the estimate using the data measured during
+control. The sensitive term is the denominator. When $\|\Delta r\|$ is small but
+$\|\Delta s\|$ is large, the factor $1/\|\Delta r\|^2$ makes the correction arbitrarily
+large. \S\ref{sec:taxonomy} (Category~3) returns to this: at a mechanical instability such
+as buckling, a tiny $\Delta r$ produces a large $\Delta s$, so Eq.~\eqref{eq:broyden}
+injects a large spurious correction into $\hat J$, and the next pseudo-inverse commands no
+longer reflect the rod's true response.
+\end{intuition}
+
+\subsection{Three conditions for good closed-loop control}
+
+With $\hat J$ in the loop, three conditions must hold at once. Each one also governs the
+offline calibration and the online update, so any of them can fail at the start of the task
+or appear partway through it:
+
+\begin{enumerate}
+    \item \textbf{Controllability / reachability.} The columns of the true $J$ span the
+    shape changes needed to reach $s^{*}$, and the estimate $\hat J$ has not collapsed its
+    own column span, so the inverse map $\hat J^{+}$ remains well defined.
+    \item \textbf{Observability.} The chosen features $s$ register the rod's physical
+    evolution, so the measured $\Delta s$ feeding Eq.~\eqref{eq:broyden} is informative.
+    \item \textbf{Linearity.} The model $\dot s = J\dot r$ remains a good local
+    approximation, and $\Delta s$ comes from that smooth regime rather than from a
+    discontinuous response.
+\end{enumerate}
+
+\noindent Each of the next three categories corresponds to one of these conditions failing.
+
+\begin{labexercise}[\texttt{ex4\_estimation}]
+Estimate $\hat J^{(0)}$ offline by the regression of Eq.~\eqref{eq:regression}, then add
+the Broyden update of Eq.~\eqref{eq:broyden} online. Run the same controller on a large
+target twice: once with the offline estimate held fixed, once with the Broyden update.
+Observe that the fixed estimate converges much more slowly than the updated one.
+(See \texttt{code/ex4\_estimation\_*.py}.)
+\end{labexercise}
+
+\newpage
+% ===========================================================
+\section{Three ways the loop fails}
+\label{sec:taxonomy}
+
+% --- CATEGORY 1 ---
+\begin{physbox}
+\textbf{Analytical side.} The grippers move, but the rod barely responds. Some direction
+of gripper motion leaves the physical system essentially unchanged, so the columns of $J$
+along that direction shrink (DoF $\dot r_j$ loses influence on the rod):
+$\sigma_{\min}(J)\to 0$, $w\to 0$, $\kappa\to\infty$. When the controller asks $J^{+}$ to
+correct an error along that direction, the gain $1/\sigma_{\min}$ grows without bound: the
+commanded gripper step becomes large while the shape barely moves.
+
+\medskip
+\noindent\textbf{Broyden update.} The estimate sees $\Delta r \neq 0$ but
+$\Delta s \approx 0$. The residual reduces to $-\hat J\,\Delta r$, so the update shrinks
+$\hat J$'s column along $\Delta r$. After a few iterations $\hat J$ also reports that
+direction as inactive, which is precisely the direction the controller still needs in
+order to move the shape.
+
+\medskip
+\noindent\textbf{Where you see it.}
+\begin{itemize}
+    \item \emph{Taut state.} The rod is pulled straight; outward gripper motion
+    produces no $\dot s$, only tension. Figure~\ref{fig:taut} increases the separation
+    through this regime and shows $\sigma_{\min}(J)$ collapsing.
+    \item \emph{Slack state.} The grippers are closer than the rod's resting length;
+    gripper motion is absorbed by the loose drape rather than transmitted through the rod.
+    \item \emph{Rigid-body and symmetry redundancies.} Several gripper motions
+    produce the same $\dot s$, so $J$ is genuinely rank-deficient on its input side.
+\end{itemize}
+\end{physbox}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.78\linewidth]{figs/fig_taut.png}
+    \caption{Taut state (Category 1). As the gripper separation grows, the rod is pulled into
+    tension: $\sigma_{\min}(J)$ and the manipulability $w$ collapse while the condition
+    number $\kappa$ rises from about $17$ to $117$. The pseudo-inverse would amplify
+    commands as $1/\sigma_{\min}$ to keep the shape moving.}
+    \label{fig:taut}
+\end{figure}
+
+\newpage
+
+% --- CATEGORY 2 ---
+\begin{obsbox}
+\textbf{Analytical side.} The rod \emph{is} deforming in response to gripper motion, but
+the chosen features $s$ are insensitive to that particular deformation. Now the rows of
+$J$, not the columns, are the problem: $\dot s \approx 0$ because of the features, so the
+controller receives an uninformative $\Delta s\approx 0$ even though the rod actually
+moved.
+
+\medskip
+\noindent The link to \S\ref{sec:representation} is direct: this is what happens when the
+representation is too coarse, too symmetric, or too invariant to register the change.
+
+\medskip
+\noindent\textbf{Broyden update.} The numerical signature is the same as Category~1 (a
+non-zero $\Delta r$ paired with $\Delta s\approx 0$), but the cause is the feature map
+rather than the physics. The relevant rows of $\hat J$ decay toward zero, so the
+controller stops attributing any feature response to those gripper directions.
+
+\medskip
+\noindent\textbf{Where you see it.}
+\begin{itemize}
+    \item \emph{Sub-parametrised features.} Twisting a smooth, untextured rod about its
+    axis: the material twists but the sampled centreline does not move.
+    \item \emph{Symmetric features.} Move one gripper up by the same amount the
+    other moves down. The rod clearly deforms, but a scalar feature such as the midpoint
+    height stays at zero. Figure~\ref{fig:observability} shows this case.
+    \item \emph{Self-occlusion.} A folded garment hides part of itself; rows of $s$ vanish
+    mid-task.
+\end{itemize}
+\end{obsbox}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.78\linewidth]{figs/fig_observability.png}
+    \caption{Observability (Category 2). An antisymmetric vertical motion (one gripper up,
+    the other down) clearly deforms the rod, so the full $10$-D point-coordinate state
+    grows steadily; yet a single symmetric scalar feature (the midpoint height)
+    stays at zero and is blind to the deformation.}
+    \label{fig:observability}
+\end{figure}
+
+\newpage
+
+% --- CATEGORY 3 ---
+\begin{dynbox}
+\textbf{Analytical side.} Categories~1 and~2 were both rank deficiencies of $J$. This one
+is qualitatively different: the linear model itself ceases to hold. A small input
+$\dot r$ produces a large, near-discontinuous $\dot s$, and no finite matrix $J$ can
+describe that relationship.
+
+\medskip
+\noindent The mechanical reason is that the rod stores internal elastic energy as it
+strains, and at certain configurations the Hessian of the elastic potential loses
+positive definiteness:
+\begin{tcolorbox}[mathbox, width=0.85\linewidth, center]
+\begin{equation}
+    \det\!\big(H_{\mathrm{energy}}\big) \;=\; 0
+    \qquad\Longleftrightarrow\qquad
+    \lambda_{\min}(H_{\mathrm{energy}}) \;\to\; 0.
+    \label{eq:bif}
+\end{equation}
+\end{tcolorbox}
+\noindent The current equilibrium ceases to be stable; the rod releases the stored elastic
+energy and settles into a different equilibrium shape on its own.
+
+\medskip
+\noindent\textbf{Broyden update.} During the snap the gripper barely moved
+($\|\Delta r\|$ small) while the shape jumped ($\|\Delta s\|$ large). In
+Eq.~\eqref{eq:broyden},
+\[
+    \hat J^{(k+1)} - \hat J^{(k)}
+    \;=\;
+    \frac{\overbrace{(\Delta s - \hat J^{(k)}\Delta r)}^{\text{very large}}\,\Delta r^{\top}}{\underbrace{\|\Delta r\|^2}_{\text{very small}}},
+\]
+so the numerator is dominated by the large $\Delta s$ and the denominator is the square of
+a tiny step. A single iteration injects a large spurious correction into $\hat J$, and the
+next pseudo-inverse $\hat J^{+}$ produces commands unrelated to the rod's actual response.
+
+\medskip
+\noindent\textbf{Where you see it.}
+\begin{itemize}
+    \item \emph{Euler buckling.} Axial compression. The straight rod is stable
+    until $\lambda_{\min}(H_{\mathrm{energy}})$ crosses zero, then snaps sideways.
+    \item \emph{Bi-stable snap-through.} A pre-curved shell pushed past an energy barrier
+    snaps to a second equilibrium.
+    \item \emph{Supercoiling.} Twisting a rubber cord steadily: torque rises linearly until
+    the rod buckles into a helical writhe.
+\end{itemize}
+\end{dynbox}
+
+\begin{intuition}[\emph{Energy Hessian} and \emph{positive definiteness}]
+A rod at rest sits at a local minimum of its elastic potential energy $U(x)$, where $x$ is
+the rod's physical configuration. Near that minimum $U$ looks like a bowl: every small
+perturbation increases the stored energy, so the rod is pushed back to rest. The Hessian
+$H_{\mathrm{energy}} = \partial^{2}U/\partial x^{2}$ describing this bowl has all positive
+eigenvalues: it is positive definite, curving upward in every direction (a ball placed
+inside returns to the bottom). When the smallest eigenvalue drops to zero, the bowl
+flattens in one direction, like a trough. Past that point the eigenvalue is negative and
+the bowl becomes a saddle: the equilibrium is unstable, and a small perturbation sends the
+rod to a different shape far away. That is a buckling event, and there the linear model
+$\dot s = J\dot r$, which presumes a deep, stable bowl, no longer applies.
+\end{intuition}
+
+\begin{figure}[h!]
+    \centering
+    \includegraphics[width=0.78\linewidth]{figs/fig_buckling.png}
+    \caption{Buckling (Category 3). As the gripper separation decreases the rod is axially
+    compressed. The smallest eigenvalue of the straight-rod energy Hessian crosses zero
+    (marked); below that separation the straight equilibrium is unstable and the rod snaps
+    sideways.}
+    \label{fig:buckling}
+\end{figure}
+
+\begin{labexercise}[\texttt{ex5\_failure\_modes}]
+Reproduce all three failure modes with the same rod and Jacobian tools: increase the
+gripper separation to watch $\sigma_{\min}$, $w$, and $\kappa$ collapse in the taut state
+(Figure~\ref{fig:taut}); apply an antisymmetric motion to expose a blind symmetric feature
+(Figure~\ref{fig:observability}); and compress the rod until
+$\lambda_{\min}(H_{\mathrm{energy}})$ crosses zero (Figure~\ref{fig:buckling}).
+(See \texttt{code/ex5\_failure\_modes\_*.py}.)
+\end{labexercise}
+
+\newpage
+% ===========================================================
+\section{Summary}
+\label{sec:summary}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.55}
+\begin{tabular}{@{} p{3.4cm} p{2.8cm} p{4.4cm} p{4.0cm} @{}}
+\toprule
+\textbf{Category} & \textbf{What breaks} & \textbf{Analytical failure} & \textbf{Effect on $\hat J$ (Broyden)} \\
+\midrule
+\textbf{1.} Controllability\newline (taut, slack, redundancy) & Columns of $J$ & $\sigma_{\min}(J)\to 0$, $w\to 0$, $\kappa\to\infty$. $J^{+}$ amplifies error by $1/\sigma_{\min}$. & $\Delta r\neq 0$, $\Delta s\approx 0$. Update shrinks $\hat J$'s column toward zero. \\
+\rowcolor{black!5}
+\textbf{2.} Observability\newline (textureless or over-symmetric features) & Rows of $J$ & Rank drop on the output side. $\dot s\approx 0$ even though the rod moves; no shape-change signal, $\Delta s \approx 0$. & Same signature as Category~1, with the feature map as the cause. The relevant rows of $\hat J$ decay. \\
+\textbf{3.} Mechanical instabilities\newline (buckling, snap-through, supercoiling) & The relation $\dot s = J\dot r$ itself & $\det(H_{\mathrm{energy}})=0$. A small $\dot r$ produces a large, autonomous $\dot s$; no finite $J$ describes it. & $\|\Delta r\|$ small, $\|\Delta s\|$ large. $1/\|\Delta r\|^2$ injects a large spurious correction into $\hat J$ in one step. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{1em}
+\noindent A robust shape-control loop needs $J$ well-conditioned (Category~1), features
+that actually register the deformation (Category~2, with \S\ref{sec:representation} as the
+broader context), and the linear model to remain valid (Category~3). Because $\hat J$ is
+updated online by Eq.~\eqref{eq:broyden}, each failure has two effects: the immediate
+inversion is unreliable, and the estimate the next iteration relies on is degraded. The three
+categories map exactly onto the three preconditions of \S\ref{sec:online}, and the lab of
+\S\ref{sec:taxonomy} reproduces each one in isolation.
+
+\end{document}

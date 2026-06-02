@@ -1,0 +1,447 @@
+\documentclass[11pt,a4paper]{article}
+
+% ----- PACKAGES -----
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathpazo}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage[many]{tcolorbox}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{calc,arrows.meta,positioning}
+\usepackage{hyperref}
+
+\geometry{top=1.0in, bottom=1.0in, left=1.0in, right=1.0in}
+
+\definecolor{TitleBlue}{RGB}{26, 61, 109}
+\definecolor{LabGreen}{RGB}{44, 110, 73}
+\definecolor{TaskBg}{RGB}{243, 246, 250}
+\definecolor{CheckBg}{RGB}{238, 246, 240}
+\definecolor{HintBg}{RGB}{248, 246, 240}
+
+\hypersetup{colorlinks=true, linkcolor=TitleBlue, urlcolor=TitleBlue}
+
+\titleformat{\section}{\large\bfseries\color{TitleBlue}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\bfseries\color{TitleBlue}}{\thesubsection}{0.6em}{}
+\captionsetup{font=small, labelfont={bf,color=TitleBlue}, textfont=it}
+\setlist{itemsep=2pt, topsep=3pt}
+
+\newtcolorbox{taskbox}{
+    enhanced, breakable, colback=TaskBg, colframe=TitleBlue!55,
+    boxrule=0.6pt, arc=1.2mm, left=8pt, right=8pt, top=5pt, bottom=6pt,
+    title={\textbf{Tasks}}, fonttitle=\small\bfseries, coltitle=white,
+    boxed title style={colback=TitleBlue!55, sharp corners},
+    attach boxed title to top left={yshift=-2mm, xshift=6pt}
+}
+\newtcolorbox{checkbox}{
+    enhanced, breakable, colback=CheckBg, colframe=LabGreen,
+    boxrule=0.6pt, arc=1.2mm, left=8pt, right=8pt, top=5pt, bottom=6pt,
+    title={\textbf{Checkpoint}}, fonttitle=\small\bfseries, coltitle=white,
+    boxed title style={colback=LabGreen, sharp corners},
+    attach boxed title to top left={yshift=-2mm, xshift=6pt}
+}
+\newtcolorbox{hintbox}{
+    enhanced, breakable, colback=HintBg, colframe=gray!55,
+    boxrule=0.5pt, arc=1.2mm, left=8pt, right=8pt, top=4pt, bottom=5pt
+}
+
+% A small helper for the per-exercise time budget chip.
+\newcommand{\budget}[1]{\hfill{\normalfont\small\colorbox{TitleBlue!10}{\textcolor{TitleBlue}{\,$\approx$ #1\,}}}}
+
+\title{\vspace{-2.2em}\textbf{\LARGE Shape Servoing of Deformable Objects}\\[0.3em]
+\Large Hands-on Lab Session}
+\author{Companion lab to the notes \emph{An Introduction to Jacobian-Based Shape Servoing}}
+\date{Estimated duration: 2.5--3 hours}
+
+\begin{document}
+\maketitle
+\vspace{-1em}
+
+% ===========================================================
+\section*{Overview}
+
+In this lab you build, one piece at a time, a controller that reshapes a
+deformable object without ever knowing its mechanics. The object is a planar
+elastic rod held at both ends by two three-degree-of-freedom (3-DoF) grippers.
+You command the grippers; you measure a handful of points on the rod; and you
+must bring those points to a target.
+
+The single tool that makes this possible is the \emph{interaction Jacobian}:
+the local linear map from gripper motion to shape change. Over five short
+exercises you will estimate it from data, invert it to close a control loop,
+keep it accurate as the rod deforms, and study the three characteristic ways it
+breaks down. By the end you will have a complete, if minimal,
+shape-servoing pipeline. It runs in two phases
+(Figures~\ref{fig:loop-offline} and~\ref{fig:loop-online}). \emph{Offline}, the robots
+run a short calibration sequence and a least-squares fit produces an initial Jacobian
+estimate $\hat J^{(0)}$ (Exercise~4). \emph{Online}, the controller turns the shape
+error into an action $\Delta r$, the robots apply it as the end-effector (EE) pose $r$
+holding the rod, the rod settles to a true state $x$, a perception block maps $x$ to the
+measured features $s$, and a Broyden estimator keeps $\hat J$ current (Exercises~1--5).
+
+\begin{figure}[h!]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[>=Latex, font=\small,
+  blk/.style={draw=TitleBlue, line width=0.8pt, rounded corners=2pt, fill=TitleBlue!7,
+              align=center, inner sep=5pt, minimum height=1.5cm, minimum width=3.5cm},
+  fit/.style={draw=LabGreen, line width=0.8pt, rounded corners=2pt, fill=LabGreen!8,
+              align=center, inner sep=5pt, minimum height=1.5cm, minimum width=3.8cm},
+  sig/.style={->, line width=0.9pt}]
+  \node[blk] (cal) at (0,0)    {Calibration sequence:\\command small EE-pose\\moves $\Delta r_1,\dots,\Delta r_K$\\(one DoF at a time)};
+  \node[blk] (sys) at (6.0,0)  {Robots, rod, and\\perception\\(measure each $\Delta s_k$)};
+  \node[fit] (fit) at (11.8,0) {Stack $\Delta R,\Delta S$;\\least-squares fit\\$\hat J^{(0)}=\Delta S\,\Delta R^{+}$};
+  \draw[sig] (cal) -- node[above]{$\Delta r_k$} (sys);
+  \draw[sig] (sys) -- node[above]{$\Delta s_k$} (fit);
+  \draw[sig] (fit.east) -- ++(1.9,0) node[right, inner sep=2pt]{$\hat J^{(0)}$};
+\end{tikzpicture}}
+\caption{\textbf{Offline initialisation.} The robots run a calibration sequence, moving
+one EE degree of freedom at a time; each commanded move $\Delta r_k$ and its measured
+feature response $\Delta s_k$ are stacked into $\Delta R,\Delta S$ and fit by least
+squares to give the initial Jacobian estimate $\hat J^{(0)}$.}
+\label{fig:loop-offline}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[>=Latex, font=\small,
+  blk/.style={draw=TitleBlue, line width=0.8pt, rounded corners=2pt, fill=TitleBlue!7,
+              align=center, inner sep=4pt, minimum height=1.1cm},
+  est/.style={draw=LabGreen, line width=0.8pt, rounded corners=2pt, fill=LabGreen!8,
+              align=center, inner sep=4pt, minimum height=1.2cm, minimum width=4.0cm},
+  sum/.style={draw=TitleBlue, line width=0.9pt, circle, minimum size=7mm, inner sep=0pt},
+  sig/.style={->, line width=0.8pt},
+  lab/.style={above, align=center, font=\small}]
+
+  \node[sum] (sum) at (0,0) {};
+  \node[blk, minimum width=2.8cm] (ctrl) at (3.4,0)  {Controller\\$\Delta r=\alpha\,\hat J^{+}e$};
+  \node[blk, minimum width=1.9cm] (rob)  at (7.0,0)  {Robots};
+  \node[blk, minimum width=2.4cm] (rod)  at (10.6,0) {Deformable\\rod (plant)};
+  \node[blk, minimum width=2.9cm] (perc) at (14.4,0) {Perception\\(camera $+$ CV)};
+
+  \node (ref) at (-1.9,0) {$s^{*}$};
+  \draw[sig] (ref)  -- node[pos=0.5, above, font=\small]{$+$} (sum);
+  \draw[sig] (sum)  -- node[lab]{$e=s^{*}\!-\!s$} (ctrl);
+  \draw[sig] (ctrl) -- node[lab]{$\Delta r$\\[-3pt]{\scriptsize action}} (rob);
+  \draw[sig] (rob)  -- node[lab]{$r$\\[-3pt]{\scriptsize EE pose}} (rod);
+  \draw[sig] (rod)  -- node[lab]{$x$\\[-3pt]{\scriptsize true state}} (perc);
+  \coordinate (sout) at (17.8,0);
+  \draw[sig] (perc) -- node[lab]{$s$\\[-3pt]{\scriptsize features}} (sout);
+
+  \draw[line width=0.8pt] (sout) -- (17.8,-3.4) -- (0,-3.4);
+  \draw[sig] (0,-3.4) -- node[pos=0.92, right, font=\small]{$-$} (sum);
+
+  \node[est] (est) at (5.7,-2.0) {Jacobian estimator\\online Broyden update\\(initialised with $\hat J^{(0)}$)};
+  \fill[TitleBlue] (5.3,0) circle (1.4pt);
+  \fill[TitleBlue] (16.6,0) circle (1.4pt);
+  \draw[sig] (4.2,-1.4) -- node[left, pos=0.5, font=\small]{$\hat J$} (4.2,-0.55);
+  \draw[sig] (5.3,0) -- (5.3,-1.4);
+  \draw[sig] (16.6,0) -- (16.6,-2.0) -- node[above, pos=0.16, font=\small]{$\Delta s$} (est.east);
+\end{tikzpicture}}
+\caption{\textbf{Online control loop.} The forward path (blue) turns the shape error
+$e=s^{*}-s$ into an action $\Delta r$, which the robots apply as the EE pose $r$ holding
+the rod; the rod settles to a true state $x$, which the perception block maps to the
+measured features $s$, fed back (with a minus sign) to form the next error. The estimator
+(green) refines the Jacobian $\hat J$ from $\Delta r$ and $\Delta s$, starting from
+$\hat J^{(0)}$.}
+\label{fig:loop-online}
+\end{figure}
+
+\paragraph{How the lab is organised.} Each exercise is a single self-contained
+Python script that you complete where it is marked \texttt{TODO}. You are given
+two files per exercise:
+\begin{itemize}
+    \item \texttt{exN\_\dots\_incomplete.py}: the script you edit;
+    \item \texttt{exN\_\dots\_solution.py}: the worked answer, for reference
+    once you have tried it.
+\end{itemize}
+The rod physics (\texttt{dlo.py}) and the plotting helpers (\texttt{labviz.py})
+are provided and need not be edited. Treat the rod as a black box that
+returns a shape for any commanded EE pose. Every script prints a few numbers and
+saves one figure; the expected figure is shown alongside each exercise below.
+
+\begin{checkbox}
+\textbf{Before you start (\,$\approx$ 10 min\,).} Create a Python environment and
+install the dependencies (\texttt{README.md} gives the per-operating-system
+commands):
+\begin{quote}\small\ttfamily
+python -m pip install -r requirements.txt
+\end{quote}
+Then change into \texttt{code/} and run the first solution script to confirm that
+everything works:
+\begin{quote}\small\ttfamily
+cd code\\
+python ex1\_setup\_solution.py
+\end{quote}
+A window should open showing a rod, a target, and the sampled state. If you are
+running without a display, the script still writes \texttt{ex1\_setup.png}.
+\end{checkbox}
+
+\paragraph{Notation (used throughout).}
+Following the control convention, $n$ is the state dimension and $m$ the actuation
+dimension. The rod's true physical state is $x$, its equilibrium configuration; a
+perception step maps $x$ to the feature vector $s\in\mathbb{R}^{n}$ ($n=10$, five sampled
+points stacked as $[x_1,y_1,\dots,x_5,y_5]$), which the controller uses.
+$r\in\mathbb{R}^{m}$ ($m=6$) is the end-effector (EE) pose we command (two 3-DoF gripper
+poses stacked). $s^{*}$ is the target and $e=s^{*}-s$ the shape error.
+$J\in\mathbb{R}^{n\times m}$ is the true interaction Jacobian ($\dot s = J\dot r$), and
+$\hat J$ is the estimate we actually use. $J^{+}$ denotes the Moore--Penrose pseudo-inverse.
+
+\paragraph{Objectives.} After this lab you should be able to:
+\begin{enumerate}[label=(\alph*)]
+    \item explain what a shape feature vector is and how its choice changes what
+    the controller can perceive;
+    \item estimate an interaction Jacobian from motion data and read its health
+    from the singular values;
+    \item implement a pseudo-inverse shape controller and a Broyden online
+    update;
+    \item recognise the numerical signatures of the three failure modes of the
+    loop.
+\end{enumerate}
+
+\vspace{0.4em}\hrule
+
+% ===========================================================
+\section{The shape-servoing problem \budget{15 min}}
+
+\textbf{Goal.} Set up the two spaces the whole lab lives in and measure the
+quantity the controller minimises. There is no control yet: you build a
+nominal EE pose $r$ and a target pose, measure the resulting shapes $s$ and
+$s^{*}$, and read off the initial error $e=s^{*}-s$.
+
+\begin{taskbox}
+In \texttt{ex1\_setup\_incomplete.py}:
+\begin{enumerate}
+    \item Assemble the 6-vector $r$ from the two gripper poses
+    (\texttt{grasp\_vector}).
+    \item Compute the error vector $e=s^{*}-s$ and its Euclidean norm.
+\end{enumerate}
+\end{taskbox}
+
+\begin{checkbox}
+Running your script should report $\dim r = 6$, $\dim s = 10$, and an initial
+error $\lVert e\rVert \approx 1.30$. The figure should match
+Figure~\ref{fig:ex1}: each arrow links a measured point to the target it must
+reach.
+\end{checkbox}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.62\linewidth]{figs/ex1_setup.png}
+\caption{Expected output. The control problem: bring the measured state (yellow)
+onto the target state (green).}
+\label{fig:ex1}
+\end{figure}
+
+% ===========================================================
+\section{Choosing the shape representation \budget{25 min}}
+
+\textbf{Goal.} The feature vector $s$ is a design choice, and different choices
+keep different information about the rod. You will compare three representations
+of the same set of sampled points $P=(p_1,\dots,p_M)$ and test how each responds
+to a \emph{rigid transformation} (a translation and rotation applied to the whole rod
+without deforming it):
+\begin{itemize}
+    \item \textbf{point coordinates} $s=[x_i,y_i]$: absolute positions;
+    \item \textbf{edge vectors} $\mathbf{e}_i = p_{i+1}-p_i$: invariant to
+    translation;
+    \item \textbf{curvature} $\kappa_i=\theta_{i+1}-\theta_i$ (turning angle
+    between consecutive edges): invariant to any rigid motion.
+\end{itemize}
+
+\begin{taskbox}
+In \texttt{ex2\_representation\_incomplete.py}:
+\begin{enumerate}
+    \item Implement \texttt{rep\_points}, \texttt{rep\_edges} and
+    \texttt{rep\_curvature}.
+    \item Implement \texttt{rigid\_motion}: rotate the points about their
+    centroid, then translate.
+\end{enumerate}
+\end{taskbox}
+
+\begin{checkbox}
+After a translation, $\lVert\Delta s\rVert$ should be large for point
+coordinates and (numerically) zero for both edge vectors and curvature. After a
+translation \emph{and} a rotation, only curvature should stay at zero
+(Figure~\ref{fig:ex2}). Convince yourself \emph{why} edge vectors survive a
+translation but not a rotation.
+\end{checkbox}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.9\linewidth]{figs/ex2_representation.png}
+\caption{Expected output. The same shape under a rigid transformation; only the
+representations invariant to a given motion report $\lVert\Delta s\rVert\approx 0$.}
+\label{fig:ex2}
+\end{figure}
+
+\begin{hintbox}\small
+The three values have different units (metres vs.\ radians), so do not compare
+their magnitudes across representations. Read each only as ``zero'' or
+``non-zero''.
+\end{hintbox}
+
+% ===========================================================
+\section{The interaction Jacobian and its inverse \budget{40 min}}
+
+\textbf{Goal.} Build the local linear map $\dot s = J\dot r$, read its health
+from the singular value decomposition, and close the control loop. Because we
+have no model of the rod, we estimate $J$ by \emph{finite differences}: perturb
+each gripper DoF by a small $\varepsilon$ and measure the resulting shape change.
+
+The singular values $\sigma_1\ge\dots\ge\sigma_6$ summarise the map: the
+\emph{rank} is how many independent shape directions the grippers can produce;
+the \emph{manipulability} $w=\prod_i\sigma_i$ is the overall actuation capacity;
+and the \emph{condition number} $\kappa=\sigma_{\max}/\sigma_{\min}$ measures how
+lopsided it is. The controller then steps along the pseudo-inverse direction,
+\[
+    \Delta r \;=\; \alpha\, J^{+}(s^{*}-s),\qquad J^{+}=(J^{\top}J)^{-1}J^{\top}.
+\]
+
+\begin{taskbox}
+In \texttt{ex3\_jacobian\_incomplete.py}:
+\begin{enumerate}
+    \item Fill in the central-difference column of \texttt{finite\_diff\_jacobian}.
+    \item Compute the manipulability $w$ and condition number $\kappa$ from the
+    singular values.
+    \item Build the pseudo-inverse and the control step $\Delta r$ inside
+    \texttt{control\_loop}.
+\end{enumerate}
+\end{taskbox}
+
+\begin{checkbox}
+You should find full column rank ($\mathrm{rank}=6$) and $\kappa\approx 17$.
+With the small gain $\alpha=0.05$ the loop takes $\sim 80$ iterations and the
+error falls smoothly and steadily towards zero. The commanded action $\Delta r$
+shrinks to zero as the error vanishes (Figure~\ref{fig:ex3}).
+\end{checkbox}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.82\linewidth]{figs/ex3_jacobian.png}
+\caption{Expected output. The Jacobian and its singular values (top); the
+log-scale error decay and the per-iteration action $\Delta r$ (bottom).}
+\label{fig:ex3}
+\end{figure}
+
+\begin{hintbox}\small
+A small gain is deliberate: it slows the loop down so the trend is easy to read.
+A larger gain converges in fewer steps but the curve is coarser and harder to
+interpret. Try $\alpha=0.3$ afterwards and compare.
+\end{hintbox}
+
+% ===========================================================
+\section{Estimating and updating the Jacobian \budget{40 min}}
+
+\textbf{Goal.} In practice $J$ is unknown, so we estimate it. First
+\emph{offline}: move each gripper DoF a little, collect the input/output pairs
+into data matrices $\Delta R\,(6\times K)$ and $\Delta S\,(10\times K)$, and fit
+$\hat J = \Delta S\,\Delta R^{+}$ by least squares. Then \emph{online}: the
+offline estimate is only accurate near the starting EE pose, so after every
+control step we refresh it with the Broyden rank-one update
+\[
+    \hat J \;\leftarrow\; \hat J + \frac{(\Delta s - \hat J\,\Delta r)\,\Delta r^{\top}}{\Delta r^{\top}\Delta r}.
+\]
+The measured $\Delta s$, the estimate $\hat J$, and the commanded action
+$\Delta r$ obey $\Delta s\approx\hat J\,\Delta r$; the residual is exactly what
+the Broyden update corrects (top of Figure~\ref{fig:ex4}).
+
+\begin{taskbox}
+In \texttt{ex4\_estimation\_incomplete.py}:
+\begin{enumerate}
+    \item Complete the least-squares regression $\hat J = \Delta S\,\Delta R^{+}$
+    in \texttt{offline\_jacobian}.
+    \item Implement the Broyden update in \texttt{broyden\_update}.
+\end{enumerate}
+\end{taskbox}
+
+\begin{checkbox}
+Run the controller twice on a large target: once with the offline estimate held
+fixed, and once with the Broyden update switched on. Both reach the target, but
+the Broyden version gets there in far fewer iterations (Figure~\ref{fig:ex4}). The
+point is that a fixed estimate loses accuracy as the rod deforms, while updating
+it keeps convergence fast.
+\end{checkbox}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=0.92\linewidth]{figs/ex4_estimation.png}
+\caption{Expected output. Top: one online step as column vectors,
+$\Delta s\approx\hat J\,\Delta r$. Bottom: fixed vs.\ Broyden-updated
+convergence, and the per-iteration action.}
+\label{fig:ex4}
+\end{figure}
+
+% ===========================================================
+\section{The three ways the loop fails \budget{35 min}}
+
+\textbf{Goal.} A shape-servoing loop relies on three conditions holding at once.
+Each can fail, and each has a distinct numerical signature that you will now
+reproduce.
+
+\begin{enumerate}
+    \item \textbf{Controllability (taut state).} Pull the rod straight by
+    increasing the gripper separation. Some gripper motions stop producing any
+    shape change, so the Jacobian loses rank from its \emph{columns}:
+    $\sigma_{\min}\to 0$, $w\to 0$, $\kappa\to\infty$.
+    \item \textbf{Observability (blind feature).} Move one gripper up and the
+    other down by the same amount. The rod clearly deforms, but a symmetric
+    scalar feature (the midpoint height) does not move: the feature map is
+    blind to this deformation (a rank loss from the \emph{rows}).
+    \item \textbf{Mechanical instability (buckling).} Compress the rod by
+    reducing the gripper separation. At a critical point the smallest eigenvalue
+    of the elastic-energy Hessian crosses zero; the straight equilibrium becomes
+    unstable and the rod snaps. No finite linear $J$ describes that jump.
+\end{enumerate}
+
+\begin{taskbox}
+In \texttt{ex5\_failure\_modes\_incomplete.py}:
+\begin{enumerate}
+    \item In \texttt{taut\_curve}, extract $\sigma_{\min}$, $w$ and $\kappa$ from
+    the singular values.
+    \item In \texttt{observability\_curve}, build the antisymmetric motion (left
+    gripper up by $\delta$, right gripper down by $\delta$).
+    \item In \texttt{buckling\_curve}, query the rod for the smallest
+    energy-Hessian eigenvalue at each separation (\texttt{rod.straight\_min\_eig}).
+\end{enumerate}
+\end{taskbox}
+
+\begin{checkbox}
+You should see (Figure~\ref{fig:ex5}): $\kappa$ rising from about $17$ to $117$
+as the rod is pulled taut; the full state growing while the midpoint feature
+stays flat at zero; and the energy-Hessian eigenvalue crossing zero near a
+gripper separation of $6.0$ (the rod's rest length), marking the onset of buckling.
+\end{checkbox}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{figs/ex5_failure_modes.png}
+\caption{Expected output. Left to right: the taut-state collapse, the blind
+symmetric feature, and the buckling eigenvalue crossing zero.}
+\label{fig:ex5}
+\end{figure}
+
+% ===========================================================
+\section*{Wrapping up}
+
+You have implemented every block of a model-free shape-servoing loop: a feature
+representation, a finite-difference and a least-squares Jacobian, a pseudo-inverse
+controller, a Broyden online update, and the diagnostics that reveal when the
+loop is about to fail. The same structure scales directly to richer features and
+real perception; what changes is how $s$ is measured and how $\hat J$ is
+estimated, not the shape of the loop.
+
+\paragraph{If you have time.} Pick one: (i) re-run Exercise~3 with curvature
+features from Exercise~2 and compare the Jacobian; (ii) make the rod floppier
+(\texttt{Rod(k\_bend=1.0)}) and see how convergence changes; (iii) in
+Exercise~4, plot $\lVert\hat J-J\rVert$ over the iterations to watch the estimate
+track the moving Jacobian.
+
+\end{document}
