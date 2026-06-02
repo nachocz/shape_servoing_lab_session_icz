@@ -169,7 +169,7 @@ class Rod:
     def sample_points(self, nodes: np.ndarray, n_samples: int = 5) -> np.ndarray:
         """Sample ``n_samples`` points uniformly by arclength (M, 2).
 
-        These stacked 2D coordinates are the measured shape the controller sees.
+        These stacked 2D coordinates are the measured shape used by the controller.
         """
         seg = np.linalg.norm(np.diff(nodes, axis=0), axis=1)
         arc = np.concatenate([[0.0], np.cumsum(seg)])

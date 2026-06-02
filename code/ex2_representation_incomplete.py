@@ -115,7 +115,7 @@ def main():
     bars = axR.bar(names, vals, color=[viz.ROD, viz.SAMPLE, viz.TARGET],
                    edgecolor=viz.INK)
     axR.set_ylabel(r"$\|\Delta s\|$  after rigid transformation")
-    axR.set_title("How much each representation 'sees'\na rigid transformation",
+    axR.set_title("Change in each representation\nunder a rigid transformation",
                   color=viz.INK, fontweight="bold")
     for b, v in zip(bars, vals):
         axR.text(b.get_x() + b.get_width() / 2, v, f"{v:.2f}",

@@ -6,13 +6,13 @@ Companion to section "The Jacobian model" of the notes.
 Goal of this exercise
 ---------------------
 Build the local linear map  ds = J dr  between gripper motion and shape change,
-read its health off the singular values, and close the control loop with the
-pseudo-inverse step  dr = alpha * J^+ (s* - s).
+characterise its rank and conditioning from the singular values, and close the
+control loop with the pseudo-inverse step  dr = alpha * J^+ (s* - s).
 
 Three sub-tasks:
     (A) estimate J by finite differences (move each of the 6 DoF a little),
     (B) analyse J with the SVD: rank, manipulability w, condition number kappa,
-    (C) bring the measured shape to a target using J^+, and watch the error fall.
+    (C) bring the measured shape to a target using J^+, and observe the error decrease.
 
 In this exercise J is recomputed once and held fixed, a constant local model.
 Exercise 4 will *learn* and *update* it from data instead.
@@ -50,7 +50,7 @@ def finite_diff_jacobian(rod, r, n_samples=5, eps=1e-3):
 
 
 # --------------------------------------------------------------------------- #
-#  (B) SVD health metrics
+#  (B) SVD rank and conditioning metrics
 # --------------------------------------------------------------------------- #
 def svd_metrics(J, tol=1e-3):
     """Singular values and the derived rank / manipulability / conditioning."""

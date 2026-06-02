@@ -5,15 +5,15 @@ Companion to section "Setup" of the notes.
 
 Goal of this exercise
 ---------------------
-Get comfortable with the two spaces the whole tutorial lives in:
+Introduce the two spaces used throughout the lab:
 
-    * the ACTUATION space   r in R^6  , what we command (two 3-DoF grippers),
-    * the FEATURE space     s in R^10 , what we measure (5 sampled points).
+    * the ACTUATION space   r in R^6:  what we command (two 3-DoF grippers),
+    * the FEATURE space     s in R^10: what we measure (5 sampled points).
 
-The control problem is simply: find a grasp r so that the measured shape s
-matches a target shape s*. Here we just *set up* that problem, build a
-nominal grasp and a target grasp, measure both shapes, and read off the initial
-shape error e = s* - s. Later exercises will actually reduce e to zero.
+The control problem is: find an actuation r so that the measured shape s
+matches a target shape s*. Here we set up that problem: build a nominal
+actuation and a target, measure both shapes, and compute the initial shape
+error e = s* - s. Later exercises reduce e to zero.
 
 Run:  python ex1_setup_solution.py
 """

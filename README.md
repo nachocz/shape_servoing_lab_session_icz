@@ -76,7 +76,7 @@ Work through them in order. Each one corresponds to one section of
 |---|----------------------|--------------------------------------------------------------|
 | 1 | `ex1_setup`          | the actuation and feature spaces, and the shape error `e`    |
 | 2 | `ex2_representation` | point coordinates vs. edge vectors vs. curvature             |
-| 3 | `ex3_jacobian`       | build `J` by finite differences, read its SVD, invert it     |
+| 3 | `ex3_jacobian`       | build `J` by finite differences, analyse its SVD, invert it  |
 | 4 | `ex4_estimation`     | offline least-squares fit, then the online Broyden update    |
 | 5 | `ex5_failure_modes`  | the controllability, observability, and buckling failures    |
 

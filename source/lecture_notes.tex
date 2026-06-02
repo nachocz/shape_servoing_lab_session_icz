@@ -170,8 +170,8 @@ end-effector (EE) pose vector
 \]
 The rod responds with the shape that minimises its bending and stretching energy under
 the two clamped boundary conditions. This equilibrium shape is the rod's true physical
-state $x$. The controller never sees $x$ directly: a perception step (a camera and feature
-extraction) reduces it to a finite feature vector. Here we sample five points along the
+state $x$. The controller does not observe $x$ directly: a perception step (a camera and
+feature extraction) reduces it to a finite feature vector. Here we sample five points along the
 rod (yellow dots in Figure~\ref{fig:setup}) and stack their planar coordinates into the
 feature vector
 \[
@@ -318,9 +318,9 @@ configuration. Beyond that, the dimension $n$, the units, and the invariances of
 free design choices.
 
 \begin{tcolorbox}[notebox]
-\textbf{Physical reality vs.\ controller view.} The rod has a real, continuous shape:
-a curve with infinitely many points. The controller only sees the finite vector $s$
-computed from that curve. Different curves can produce the same $s$, and the same curve
+\textbf{Physical state vs.\ measured features.} The rod has a real, continuous shape:
+a curve with infinitely many points. The controller has access only to the finite vector
+$s$ computed from that curve. Different curves can produce the same $s$, and the same curve
 can produce different values of $s$ depending on the chosen representation.
 \end{tcolorbox}
 
@@ -431,7 +431,7 @@ in the world, and progressively more about its intrinsic shape:
 
 \begin{itemize}
     \item \textbf{Point coordinates.} A pure translation of the rod by $0.20$ shifts every
-    $x_i$ by $0.20$, so the controller sees a large error. This is the representation used
+    $x_i$ by $0.20$, so the measured error is large. This is the representation used
     in these notes: $10$-dimensional and easy to compare against a target.
     \item \textbf{Edge vectors.} Each entry is $\mathbf{e}_i = p_{i+1}-p_i$. A pure
     translation now leaves $s$ unchanged; a rigid rotation does not, because the edge
@@ -444,9 +444,8 @@ in the world, and progressively more about its intrinsic shape:
 \subsection*{The U-shape test}
 
 Take a fixed physical U-shape and move it rigidly, translating and rotating it without
-deforming it. A controller using point coordinates sees a large change in state; one
-using curvature sees no change at all. Figure~\ref{fig:u-shape-verdict} makes this
-concrete with numbers.
+deforming it. Under point coordinates the state changes substantially; under curvature it
+does not change at all. Figure~\ref{fig:u-shape-verdict} quantifies this.
 
 \begin{figure}[h!]
 \centering
@@ -505,8 +504,7 @@ Curvature $\kappa_i=\theta_{i+1}-\theta_i$, deg
 \end{tabular}
 \caption{The same physical U-shape, before and after a rigid motion (translation and
 rotation). Point-coordinate features change substantially; curvature features are
-identical. A controller using point coordinates sees a change in state; one using
-curvature sees none.}
+identical. Under point coordinates the state changes; under curvature it does not.}
 \label{fig:u-shape-verdict}
 \end{figure}
 
@@ -573,16 +571,17 @@ Figure~\ref{fig:jacobian} shows $J$ as a heat-map of these columns.
 
 To use Eq.~\eqref{eq:fwd} for control we must invert it: instead of asking how a gripper
 motion $\dot r$ produces a feature change $\dot s$, we ask which action $\dot r$ produces
-a desired $\dot s$ (one proportional to the error $s^{*}-s$). This requires $J$ to be
-well-behaved, in a sense the following definitions make precise.
+a desired $\dot s$ (one proportional to the error $s^{*}-s$). This requires $J$ to have
+full column rank and good conditioning, in the sense made precise by the following
+definitions.
 
 \begin{intuition}[\emph{Span}: which shape changes the grippers can reach]
 The column span of $J$ is the set of all $\dot s$ that some choice of $\dot r$ can
 produce. Each column is the shape change from perturbing one gripper DoF; together the
 six columns span at most a $6$-dimensional subspace of the $10$-dimensional shape
-space. Shape changes inside the span can be commanded; those outside it cannot. A
-well-behaved $J$ has a span that contains the deformation direction the controller needs,
-i.e.\ the direction proportional to $s^{*}-s$.
+space. Shape changes inside the span can be commanded; those outside it cannot. Control
+towards the target requires the column span of $J$ to contain the deformation direction
+the controller needs, i.e.\ the direction proportional to $s^{*}-s$.
 \end{intuition}
 
 \begin{intuition}[\emph{Rank}: the number of genuinely independent input directions]
@@ -679,9 +678,9 @@ directions in which the rod responds least.
 \end{figure}
 
 \begin{labexercise}[\texttt{ex3\_jacobian}]
-Estimate $J$ at the nominal EE pose by finite differences (move each DoF a little), read
-its rank, manipulability $w$, and condition number $\kappa$ off the singular values, then
-close the loop with $\Delta r=\alpha J^{+}(s^{*}-s)$ and watch the error decay as in
+Estimate $J$ at the nominal EE pose by finite differences (move each DoF a little), obtain
+its rank, manipulability $w$, and condition number $\kappa$ from the singular values, then
+close the loop with $\Delta r=\alpha J^{+}(s^{*}-s)$ and observe the error decrease, as in
 Figure~\ref{fig:closed-loop}. (See \texttt{code/ex3\_jacobian\_*.py}.)
 \end{labexercise}
 
@@ -727,9 +726,9 @@ $10\times 6$ matrix like the one in Figure~\ref{fig:jacobian}, with one column p
 DoF.
 
 \begin{intuition}[Why this regression works]
-Each calibration motion is a small experiment: we moved the grippers by $\Delta r_k$ and
-measured the response $\Delta s_k$. If the rod were exactly linear we would have
-$\Delta s_k = J\Delta r_k$ for one common $J$ in every experiment. The rod is only
+Each calibration motion is one measurement: we apply a step $\Delta r_k$ and record the
+response $\Delta s_k$. If the rod were exactly linear we would have
+$\Delta s_k = J\Delta r_k$ for one common $J$ at every step. The rod is only
 approximately linear over the calibration amplitudes, so the $24$ equations cannot all hold
 exactly; we ask instead for the single $\hat J$ that minimises the total squared
 mismatch. Equation~\eqref{eq:regression} is the closed-form solution to that
@@ -809,28 +808,28 @@ Observe that the fixed estimate converges much more slowly than the updated one.
 
 % --- CATEGORY 1 ---
 \begin{physbox}
-\textbf{Analytical side.} The grippers move, but the rod barely responds. Some direction
-of gripper motion leaves the physical system essentially unchanged, so the columns of $J$
+\textbf{Analytical side.} The grippers move, but the resulting shape change is negligible.
+Some direction of gripper motion leaves the physical system essentially unchanged, so the columns of $J$
 along that direction shrink (DoF $\dot r_j$ loses influence on the rod):
 $\sigma_{\min}(J)\to 0$, $w\to 0$, $\kappa\to\infty$. When the controller asks $J^{+}$ to
 correct an error along that direction, the gain $1/\sigma_{\min}$ grows without bound: the
-commanded gripper step becomes large while the shape barely moves.
+commanded gripper step becomes large while the shape changes very little.
 
 \medskip
-\noindent\textbf{Broyden update.} The estimate sees $\Delta r \neq 0$ but
+\noindent\textbf{Broyden update.} The estimate receives $\Delta r \neq 0$ but
 $\Delta s \approx 0$. The residual reduces to $-\hat J\,\Delta r$, so the update shrinks
 $\hat J$'s column along $\Delta r$. After a few iterations $\hat J$ also reports that
 direction as inactive, which is precisely the direction the controller still needs in
 order to move the shape.
 
 \medskip
-\noindent\textbf{Where you see it.}
+\noindent\textbf{Where it arises.}
 \begin{itemize}
     \item \emph{Taut state.} The rod is pulled straight; outward gripper motion
     produces no $\dot s$, only tension. Figure~\ref{fig:taut} increases the separation
     through this regime and shows $\sigma_{\min}(J)$ collapsing.
     \item \emph{Slack state.} The grippers are closer than the rod's resting length;
-    gripper motion is absorbed by the loose drape rather than transmitted through the rod.
+    gripper motion is taken up by the slack rather than transmitted through the rod.
     \item \emph{Rigid-body and symmetry redundancies.} Several gripper motions
     produce the same $\dot s$, so $J$ is genuinely rank-deficient on its input side.
 \end{itemize}
@@ -867,7 +866,7 @@ rather than the physics. The relevant rows of $\hat J$ decay toward zero, so the
 controller stops attributing any feature response to those gripper directions.
 
 \medskip
-\noindent\textbf{Where you see it.}
+\noindent\textbf{Where it arises.}
 \begin{itemize}
     \item \emph{Sub-parametrised features.} Twisting a smooth, untextured rod about its
     axis: the material twists but the sampled centreline does not move.
@@ -885,7 +884,7 @@ controller stops attributing any feature response to those gripper directions.
     \caption{Observability (Category 2). An antisymmetric vertical motion (one gripper up,
     the other down) clearly deforms the rod, so the full $10$-D point-coordinate state
     grows steadily; yet a single symmetric scalar feature (the midpoint height)
-    stays at zero and is blind to the deformation.}
+    stays at zero and does not register the deformation.}
     \label{fig:observability}
 \end{figure}
 
@@ -914,8 +913,8 @@ positive definiteness:
 energy and settles into a different equilibrium shape on its own.
 
 \medskip
-\noindent\textbf{Broyden update.} During the snap the gripper barely moved
-($\|\Delta r\|$ small) while the shape jumped ($\|\Delta s\|$ large). In
+\noindent\textbf{Broyden update.} During the snap the gripper moved very little
+($\|\Delta r\|$ small) while the shape changed by a large amount ($\|\Delta s\|$ large). In
 Eq.~\eqref{eq:broyden},
 \[
     \hat J^{(k+1)} - \hat J^{(k)}
@@ -927,7 +926,7 @@ a tiny step. A single iteration injects a large spurious correction into $\hat J
 next pseudo-inverse $\hat J^{+}$ produces commands unrelated to the rod's actual response.
 
 \medskip
-\noindent\textbf{Where you see it.}
+\noindent\textbf{Where it arises.}
 \begin{itemize}
     \item \emph{Euler buckling.} Axial compression. The straight rod is stable
     until $\lambda_{\min}(H_{\mathrm{energy}})$ crosses zero, then snaps sideways.
@@ -963,9 +962,9 @@ $\dot s = J\dot r$, which presumes a deep, stable bowl, no longer applies.
 
 \begin{labexercise}[\texttt{ex5\_failure\_modes}]
 Reproduce all three failure modes with the same rod and Jacobian tools: increase the
-gripper separation to watch $\sigma_{\min}$, $w$, and $\kappa$ collapse in the taut state
-(Figure~\ref{fig:taut}); apply an antisymmetric motion to expose a blind symmetric feature
-(Figure~\ref{fig:observability}); and compress the rod until
+gripper separation and observe $\sigma_{\min}$, $w$, and $\kappa$ collapse in the taut
+state (Figure~\ref{fig:taut}); apply an antisymmetric motion to expose a feature
+insensitive to the deformation (Figure~\ref{fig:observability}); and compress the rod until
 $\lambda_{\min}(H_{\mathrm{energy}})$ crosses zero (Figure~\ref{fig:buckling}).
 (See \texttt{code/ex5\_failure\_modes\_*.py}.)
 \end{labexercise}

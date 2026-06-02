@@ -196,10 +196,10 @@ $\hat J$ is the estimate we actually use. $J^{+}$ denotes the Moore--Penrose pse
 
 \paragraph{Objectives.} After this lab you should be able to:
 \begin{enumerate}[label=(\alph*)]
-    \item explain what a shape feature vector is and how its choice changes what
-    the controller can perceive;
-    \item estimate an interaction Jacobian from motion data and read its health
-    from the singular values;
+    \item explain what a shape feature vector is and how its choice changes which
+    deformations the controller can measure;
+    \item estimate an interaction Jacobian from motion data and characterise its
+    rank and conditioning from the singular values;
     \item implement a pseudo-inverse shape controller and a Broyden online
     update;
     \item recognise the numerical signatures of the three failure modes of the
@@ -211,10 +211,10 @@ $\hat J$ is the estimate we actually use. $J^{+}$ denotes the Moore--Penrose pse
 % ===========================================================
 \section{The shape-servoing problem \budget{15 min}}
 
-\textbf{Goal.} Set up the two spaces the whole lab lives in and measure the
+\textbf{Goal.} Set up the two spaces used throughout the lab and measure the
 quantity the controller minimises. There is no control yet: you build a
 nominal EE pose $r$ and a target pose, measure the resulting shapes $s$ and
-$s^{*}$, and read off the initial error $e=s^{*}-s$.
+$s^{*}$, and compute the initial error $e=s^{*}-s$.
 
 \begin{taskbox}
 In \texttt{ex1\_setup\_incomplete.py}:
@@ -270,8 +270,8 @@ In \texttt{ex2\_representation\_incomplete.py}:
 After a translation, $\lVert\Delta s\rVert$ should be large for point
 coordinates and (numerically) zero for both edge vectors and curvature. After a
 translation \emph{and} a rotation, only curvature should stay at zero
-(Figure~\ref{fig:ex2}). Convince yourself \emph{why} edge vectors survive a
-translation but not a rotation.
+(Figure~\ref{fig:ex2}). Explain \emph{why} edge vectors are unchanged by a
+translation but change under a rotation.
 \end{checkbox}
 
 \begin{figure}[h!]
@@ -291,9 +291,10 @@ their magnitudes across representations. Read each only as ``zero'' or
 % ===========================================================
 \section{The interaction Jacobian and its inverse \budget{40 min}}
 
-\textbf{Goal.} Build the local linear map $\dot s = J\dot r$, read its health
-from the singular value decomposition, and close the control loop. Because we
-have no model of the rod, we estimate $J$ by \emph{finite differences}: perturb
+\textbf{Goal.} Build the local linear map $\dot s = J\dot r$, characterise its
+rank and conditioning from the singular value decomposition, and close the
+control loop. Because we have no model of the rod, we estimate $J$ by
+\emph{finite differences}: perturb
 each gripper DoF by a small $\varepsilon$ and measure the resulting shape change.
 
 The singular values $\sigma_1\ge\dots\ge\sigma_6$ summarise the map: the
@@ -391,10 +392,10 @@ reproduce.
     increasing the gripper separation. Some gripper motions stop producing any
     shape change, so the Jacobian loses rank from its \emph{columns}:
     $\sigma_{\min}\to 0$, $w\to 0$, $\kappa\to\infty$.
-    \item \textbf{Observability (blind feature).} Move one gripper up and the
-    other down by the same amount. The rod clearly deforms, but a symmetric
+    \item \textbf{Observability (insensitive feature).} Move one gripper up and
+    the other down by the same amount. The rod clearly deforms, but a symmetric
     scalar feature (the midpoint height) does not move: the feature map is
-    blind to this deformation (a rank loss from the \emph{rows}).
+    insensitive to this deformation (a rank loss from the \emph{rows}).
     \item \textbf{Mechanical instability (buckling).} Compress the rod by
     reducing the gripper separation. At a critical point the smallest eigenvalue
     of the elastic-energy Hessian crosses zero; the straight equilibrium becomes
@@ -423,8 +424,8 @@ gripper separation of $6.0$ (the rod's rest length), marking the onset of buckli
 \begin{figure}[h!]
 \centering
 \includegraphics[width=\linewidth]{figs/ex5_failure_modes.png}
-\caption{Expected output. Left to right: the taut-state collapse, the blind
-symmetric feature, and the buckling eigenvalue crossing zero.}
+\caption{Expected output. Left to right: the taut-state collapse, the symmetric
+feature insensitive to the deformation, and the buckling eigenvalue crossing zero.}
 \label{fig:ex5}
 \end{figure}
 
@@ -441,7 +442,7 @@ estimated, not the shape of the loop.
 \paragraph{If you have time.} Pick one: (i) re-run Exercise~3 with curvature
 features from Exercise~2 and compare the Jacobian; (ii) make the rod floppier
 (\texttt{Rod(k\_bend=1.0)}) and see how convergence changes; (iii) in
-Exercise~4, plot $\lVert\hat J-J\rVert$ over the iterations to watch the estimate
-track the moving Jacobian.
+Exercise~4, plot $\lVert\hat J-J\rVert$ over the iterations to see how the estimate
+tracks the changing true Jacobian.
 
 \end{document}

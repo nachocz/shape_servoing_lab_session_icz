@@ -114,8 +114,9 @@ when turning angles approach +/- pi.
 
 ## Exercise 3: the interaction Jacobian and its inverse (about 40 min)
 
-**Goal.** Build `J = ds/dr` by finite differences, read its health from the
-singular values, and close the control loop with the pseudo-inverse.
+**Goal.** Build `J = ds/dr` by finite differences, characterise its rank and
+conditioning from the singular values, and close the control loop with the
+pseudo-inverse.
 
 **Intended solution.**
 
@@ -197,7 +198,7 @@ with a large `ds` injects a large spurious correction. Worth previewing here.
 
 ## Exercise 5: the three ways the loop fails (about 35 min)
 
-**Goal.** Reproduce each failure mode and read its numerical signature.
+**Goal.** Reproduce each failure mode and identify its numerical signature.
 
 **Intended solution.**
 
@@ -224,7 +225,7 @@ return np.array([rod.straight_min_eig(sep, y=1.0) for sep in separations])
 **Teaching points.** Each failure maps to one precondition of the loop.
 Controllability is a rank loss in the columns of `J` (the taut rod stops
 responding to outward motion). Observability is a rank loss in the rows (a
-symmetric feature cannot see an antisymmetric deformation). Mechanical
+symmetric feature does not register an antisymmetric deformation). Mechanical
 instability breaks the linear model itself: at the buckling separation the
 straight equilibrium loses stability, and no finite Jacobian describes the jump.
 The observability run uses a gravity-free rod so the midpoint feature is exactly
@@ -252,8 +253,8 @@ rest length down into compression; the zero crossing is the buckling onset.
   Jacobian and the conditioning.
 * Make the rod floppier (`Rod(k_bend=1.0)`) or heavier (`Rod(gravity=1.0)`) and
   observe the effect on convergence and on the failure thresholds.
-* In Exercise 4, plot `||J_hat - J_true||` over the iterations to watch the
-  Broyden estimate track the moving true Jacobian.
+* In Exercise 4, plot `||J_hat - J_true||` over the iterations to see how the
+  Broyden estimate tracks the changing true Jacobian.
 
 ## Rebuilding figures and PDFs
 

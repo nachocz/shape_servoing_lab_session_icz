@@ -13,10 +13,10 @@ singularities, and see its numerical signature directly.
         sigma_min -> 0, w -> 0, kappa -> infinity. J^+ would then amplify
         commands without bound.
 
-    (2) OBSERVABILITY (blind feature). Move one gripper up while the other
+    (2) OBSERVABILITY (insensitive feature). Move one gripper up while the other
         moves down by the same amount. The rod clearly deforms (the full state
-        moves a lot), but a symmetric scalar feature, the midpoint height --
-        stays put. The controller is blind to that deformation.
+        moves a lot), but a symmetric scalar feature (the midpoint height)
+        stays put. That feature is insensitive to the deformation.
 
     (3) MECHANICAL INSTABILITY (buckling). Compress the rod by reducing the
         gripper separation. The smallest eigenvalue of the elastic-energy
@@ -61,7 +61,7 @@ def taut_curve(rod, separations):
 
 
 # --------------------------------------------------------------------------- #
-#  (2) observability: a feature blind to an antisymmetric deformation
+#  (2) observability: a feature insensitive to an antisymmetric deformation
 # --------------------------------------------------------------------------- #
 def observability_curve(rod, deltas):
     s0 = rod.shape_state([-3.0, 1.0, 0.0], [3.0, 1.0, 0.0], warm_start=False)
@@ -126,7 +126,7 @@ def main():
                label="full state $\\|\\Delta s\\|$")
     ax[1].plot(deltas, feat, "-s", color=viz.GRIP_L, ms=3,
                label="midpoint-height feature")
-    ax[1].set_title("(2) Observability: a blind feature", color=viz.INK,
+    ax[1].set_title("(2) Observability: an insensitive feature", color=viz.INK,
                     fontweight="bold")
     ax[1].set_xlabel("antisymmetric gripper motion $\\delta$")
     ax[1].set_ylabel(r"$|\Delta s|$"); ax[1].legend(fontsize=8)
