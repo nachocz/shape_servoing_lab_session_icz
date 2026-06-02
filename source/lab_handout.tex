@@ -66,24 +66,24 @@
 % ===========================================================
 \section*{Overview}
 
-In this lab you build, one piece at a time, a controller that reshapes a
-deformable object without ever knowing its mechanics. The object is a planar
-elastic rod held at both ends by two three-degree-of-freedom (3-DoF) grippers.
-You command the grippers; you measure a handful of points on the rod; and you
-must bring those points to a target.
+This lab develops a controller that brings a deformable object to a target shape
+without using a mechanical model of it. The object is a planar elastic rod held at
+both ends by two grippers, each with three degrees of freedom (3-DoF). The robots
+impose end-effector poses on the rod, a perception step measures a small set of points
+along it, and the controller adjusts the poses until those points reach a target
+configuration.
 
-The single tool that makes this possible is the \emph{interaction Jacobian}:
-the local linear map from gripper motion to shape change. Over five short
-exercises you will estimate it from data, invert it to close a control loop,
-keep it accurate as the rod deforms, and study the three characteristic ways it
-breaks down. By the end you will have a complete, if minimal,
-shape-servoing pipeline. It runs in two phases
-(Figures~\ref{fig:loop-offline} and~\ref{fig:loop-online}). \emph{Offline}, the robots
-run a short calibration sequence and a least-squares fit produces an initial Jacobian
-estimate $\hat J^{(0)}$ (Exercise~4). \emph{Online}, the controller turns the shape
-error into an action $\Delta r$, the robots apply it as the end-effector (EE) pose $r$
-holding the rod, the rod settles to a true state $x$, a perception block maps $x$ to the
-measured features $s$, and a Broyden estimator keeps $\hat J$ current (Exercises~1--5).
+The central object is the \emph{interaction Jacobian}, the local linear map from
+gripper motion to shape change. The five exercises estimate it from data, invert it to
+close a control loop, keep it accurate as the rod deforms, and examine the three
+characteristic ways the loop fails. Together they form a complete, if minimal,
+shape-servoing pipeline that runs in two phases (Figures~\ref{fig:loop-offline}
+and~\ref{fig:loop-online}). In the offline phase, the robots run a short calibration
+sequence and a least-squares fit produces an initial Jacobian estimate $\hat J^{(0)}$
+(Exercise~4). In the online phase, the controller turns the shape error into an action
+$\Delta r$, the robots apply it as the end-effector (EE) pose $r$ holding the rod, the
+rod settles to a true state $x$, a perception step maps $x$ to the measured features
+$s$, and a Broyden update keeps $\hat J$ current (Exercises~1--5).
 
 \begin{figure}[h!]
 \centering
@@ -155,16 +155,16 @@ $\hat J^{(0)}$.}
 \end{figure}
 
 \paragraph{How the lab is organised.} Each exercise is a single self-contained
-Python script that you complete where it is marked \texttt{TODO}. You are given
-two files per exercise:
+Python script to complete at the lines marked \texttt{TODO}. Two files are provided
+per exercise:
 \begin{itemize}
-    \item \texttt{exN\_\dots\_incomplete.py}: the script you edit;
-    \item \texttt{exN\_\dots\_solution.py}: the worked answer, for reference
-    once you have tried it.
+    \item \texttt{exN\_\dots\_incomplete.py}: the file to complete;
+    \item \texttt{exN\_\dots\_solution.py}: the worked answer, for reference once
+    the exercise has been attempted.
 \end{itemize}
 The rod physics (\texttt{dlo.py}) and the plotting helpers (\texttt{labviz.py})
-are provided and need not be edited. Treat the rod as a black box that
-returns a shape for any commanded EE pose. Every script prints a few numbers and
+are provided and are not edited; the rod is a black box that returns the
+equilibrium shape for any commanded EE pose. Every script prints a few numbers and
 saves one figure; the expected figure is shown alongside each exercise below.
 
 \begin{checkbox}
@@ -180,8 +180,8 @@ everything works:
 cd code\\
 python ex1\_setup\_solution.py
 \end{quote}
-A window should open showing a rod, a target, and the sampled state. If you are
-running without a display, the script still writes \texttt{ex1\_setup.png}.
+A window should open showing a rod, a target, and the sampled state. If no display is
+available, the script still writes \texttt{ex1\_setup.png}.
 \end{checkbox}
 
 \paragraph{Notation (used throughout).}
@@ -211,10 +211,10 @@ $\hat J$ is the estimate we actually use. $J^{+}$ denotes the Moore--Penrose pse
 % ===========================================================
 \section{The shape-servoing problem \budget{15 min}}
 
-\textbf{Goal.} Set up the two spaces used throughout the lab and measure the
-quantity the controller minimises. There is no control yet: you build a
-nominal EE pose $r$ and a target pose, measure the resulting shapes $s$ and
-$s^{*}$, and compute the initial error $e=s^{*}-s$.
+\textbf{Goal.} Introduce the actuation and feature spaces and the quantity the
+controller minimises; there is no control yet. Define a nominal EE pose $r$ and a
+target pose $r^{*}$; for each, solve the rod equilibrium and sample it to obtain the
+feature vectors $s$ and $s^{*}$; then compute the shape error $e=s^{*}-s$ and its norm.
 
 \begin{taskbox}
 In \texttt{ex1\_setup\_incomplete.py}:
@@ -226,7 +226,7 @@ In \texttt{ex1\_setup\_incomplete.py}:
 \end{taskbox}
 
 \begin{checkbox}
-Running your script should report $\dim r = 6$, $\dim s = 10$, and an initial
+Running the script should report $\dim r = 6$, $\dim s = 10$, and an initial
 error $\lVert e\rVert \approx 1.30$. The figure should match
 Figure~\ref{fig:ex1}: each arrow links a measured point to the target it must
 reach.
@@ -244,8 +244,8 @@ onto the target state (green).}
 \section{Choosing the shape representation \budget{25 min}}
 
 \textbf{Goal.} The feature vector $s$ is a design choice, and different choices
-keep different information about the rod. You will compare three representations
-of the same set of sampled points $P=(p_1,\dots,p_M)$ and test how each responds
+retain different information about the rod. The exercise compares three representations
+of the same $P$ sampled points $p_1,\dots,p_P$ and tests how each responds
 to a \emph{rigid transformation} (a translation and rotation applied to the whole rod
 without deforming it):
 \begin{itemize}
@@ -318,8 +318,8 @@ In \texttt{ex3\_jacobian\_incomplete.py}:
 \end{taskbox}
 
 \begin{checkbox}
-You should find full column rank ($\mathrm{rank}=6$) and $\kappa\approx 17$.
-With the small gain $\alpha=0.05$ the loop takes $\sim 80$ iterations and the
+The script reports full column rank ($\mathrm{rank}=6$) and $\kappa\approx 17$.
+With the small gain $\alpha=0.05$ the loop takes about $80$ iterations and the
 error falls smoothly and steadily towards zero. The commanded action $\Delta r$
 shrinks to zero as the error vanishes (Figure~\ref{fig:ex3}).
 \end{checkbox}
@@ -384,8 +384,8 @@ convergence, and the per-iteration action.}
 \section{The three ways the loop fails \budget{35 min}}
 
 \textbf{Goal.} A shape-servoing loop relies on three conditions holding at once.
-Each can fail, and each has a distinct numerical signature that you will now
-reproduce.
+Each can fail, and each has a distinct numerical signature. This exercise
+reproduces all three.
 
 \begin{enumerate}
     \item \textbf{Controllability (taut state).} Pull the rod straight by
@@ -415,7 +415,7 @@ In \texttt{ex5\_failure\_modes\_incomplete.py}:
 \end{taskbox}
 
 \begin{checkbox}
-You should see (Figure~\ref{fig:ex5}): $\kappa$ rising from about $17$ to $117$
+The figures (Figure~\ref{fig:ex5}) should show $\kappa$ rising from about $17$ to $117$
 as the rod is pulled taut; the full state growing while the midpoint feature
 stays flat at zero; and the energy-Hessian eigenvalue crossing zero near a
 gripper separation of $6.0$ (the rod's rest length), marking the onset of buckling.
@@ -432,17 +432,17 @@ feature insensitive to the deformation, and the buckling eigenvalue crossing zer
 % ===========================================================
 \section*{Wrapping up}
 
-You have implemented every block of a model-free shape-servoing loop: a feature
+The lab covers every block of a model-free shape-servoing loop: a feature
 representation, a finite-difference and a least-squares Jacobian, a pseudo-inverse
-controller, a Broyden online update, and the diagnostics that reveal when the
-loop is about to fail. The same structure scales directly to richer features and
-real perception; what changes is how $s$ is measured and how $\hat J$ is
-estimated, not the shape of the loop.
+controller, a Broyden online update, and the diagnostics that reveal when the loop is
+about to fail. The same structure extends to richer features and real perception; what
+changes is how $s$ is measured and how $\hat J$ is estimated, not the structure of the
+loop.
 
-\paragraph{If you have time.} Pick one: (i) re-run Exercise~3 with curvature
-features from Exercise~2 and compare the Jacobian; (ii) make the rod floppier
-(\texttt{Rod(k\_bend=1.0)}) and see how convergence changes; (iii) in
-Exercise~4, plot $\lVert\hat J-J\rVert$ over the iterations to see how the estimate
-tracks the changing true Jacobian.
+\paragraph{Optional extensions.} Any one of the following: (i) re-run Exercise~3 with the
+curvature features from Exercise~2 and compare the Jacobian; (ii) make the rod less stiff
+(\texttt{Rod(k\_bend=1.0)}) and compare the convergence; (iii) in Exercise~4, plot
+$\lVert\hat J-J\rVert$ over the iterations to follow how the estimate tracks the changing
+true Jacobian.
 
 \end{document}

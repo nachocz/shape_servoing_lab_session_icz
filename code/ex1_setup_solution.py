@@ -37,8 +37,8 @@ def main():
     right_t = [ 3.05, 0.55, -0.40]
     r_target = grasp_vector(left_t, right_t)
 
-    # ----- the feature vector s in R^{2M} ------------------------------------
-    # Solve the rod equilibrium for each grasp and sample M=5 points along it.
+    # ----- the feature vector s in R^{2P} ------------------------------------
+    # Solve the rod equilibrium for each grasp and sample P=5 points along it.
     nodes0 = rod.solve(left0, right0, warm_start=False)
     pts0   = rod.sample_points(nodes0)
     s0     = pts0.reshape(-1)                             # state s in R^10

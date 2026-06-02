@@ -50,7 +50,7 @@ def offline_jacobian(rod, r0, n_samples=5):
             dR_cols.append(r - r0)
             dS_cols.append(s - s0)
     dR = np.column_stack(dR_cols)            # (6, K)
-    dS = np.column_stack(dS_cols)            # (2M, K)
+    dS = np.column_stack(dS_cols)            # (2P, K)
     # Least-squares regression: J_hat = dS dR^+.
     J_hat = dS @ np.linalg.pinv(dR)
     return J_hat, dR, dS

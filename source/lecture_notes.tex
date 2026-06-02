@@ -125,18 +125,17 @@ model-free deformable-object control, and the three ways it fails}
 
 \begin{abstract}
 \noindent \emph{Shape servoing} brings a deformable object to a desired shape by
-moving the robots that grasp it. When no mechanical model of the object is available,
-the central tool is the \emph{interaction Jacobian}: the local linear map from gripper
+moving the robots that hold it. When no mechanical model of the object is available,
+control relies on the \emph{interaction Jacobian}: the local linear map from gripper
 motion to shape change, estimated directly from data and then inverted to produce
-commands. These notes develop that idea from the ground up for one concrete planar
-example: two grippers reshaping an elastic rod. We set up the actuation and feature
-spaces, examine how the object's shape is represented, derive the Jacobian model and
-its pseudo-inverse, estimate the Jacobian (offline by regression, online by the Broyden
-update), and analyse the three classical ways the control loop fails:
-controllability, observability, and mechanical instabilities. Each mathematical object
-is introduced with a short ``intuition'' box, and each section closes with a short
-Python exercise from the accompanying lab so that the reader builds a working shape
-controller step by step.
+commands. These notes develop the method for one concrete planar example: two grippers
+acting on an elastic rod. We define the actuation and feature spaces, examine how the
+object's shape is represented, derive the Jacobian model and its pseudo-inverse,
+estimate the Jacobian (offline by regression, online by the Broyden update), and
+analyse the three classical ways the control loop fails: controllability,
+observability, and mechanical instabilities. Each mathematical object is introduced
+with a short ``intuition'' box, and each section closes with a Python exercise from the
+accompanying lab, so that the complete method can be implemented and run.
 \end{abstract}
 
 \vspace{1em}
@@ -148,7 +147,7 @@ controller step by step.
 $x$ is the rod's \emph{true physical state}, the equilibrium configuration it settles
 into; it is the output of the plant and is not measured directly.
 $s\in\mathbb{R}^{n}$ is the \emph{feature} vector that a perception step extracts from $x$
-($n=10$), the finite state the controller works with.
+($n=2P=10$, from $P=5$ sampled points), the finite state the controller works with.
 $r\in\mathbb{R}^{m}$ is the \emph{actuation} vector we command ($m=6$), the end-effector
 (EE) pose of the two grippers.
 $s^{*}$ is the target and $e=s^{*}-s$ the shape error.
@@ -166,17 +165,20 @@ degrees of freedom (DoF): two translations and one orientation. They are collect
 end-effector (EE) pose vector
 \[
     r \;=\; [\,x_L,\, y_L,\, \theta_L,\;\; x_R,\, y_R,\, \theta_R\,]^{\top} \;\in\; \mathbb{R}^{m},
-    \qquad m = 6.
+    \qquad m = 6,
 \]
+where the subscripts $L$ and $R$ denote the left and right gripper, $(x,y)$ is the gripper
+position in the world frame, and $\theta$ its orientation.
+
 The rod responds with the shape that minimises its bending and stretching energy under
 the two clamped boundary conditions. This equilibrium shape is the rod's true physical
 state $x$. The controller does not observe $x$ directly: a perception step (a camera and
-feature extraction) reduces it to a finite feature vector. Here we sample five points along the
-rod (yellow dots in Figure~\ref{fig:setup}) and stack their planar coordinates into the
-feature vector
+feature extraction) reduces it to a finite feature vector. Here we sample $P=5$ points
+along the rod (yellow dots in Figure~\ref{fig:setup}) and stack the planar coordinates
+$(x_i,y_i)$ of the $i$-th sample into the feature vector
 \[
-    s \;=\; [\,x_1, y_1,\; x_2, y_2,\; \dots,\; x_5, y_5\,]^{\top} \;\in\; \mathbb{R}^{n},
-    \qquad n = 2M = 10 \ \ (M=5).
+    s \;=\; [\,x_1, y_1,\; x_2, y_2,\; \dots,\; x_P, y_P\,]^{\top} \;\in\; \mathbb{R}^{n},
+    \qquad n = 2P = 10 \ \ (P=5).
 \]
 The control problem is to find an EE pose $r$ such that $s$ matches a target value $s^{*}$.
 
@@ -290,10 +292,11 @@ the measured response $\Delta s$, starting from the offline estimate $\hat J^{(0
 \end{figure}
 
 \begin{labexercise}[\texttt{ex1\_setup}]
-Build the two spaces and the error. Assemble a nominal EE pose $r$ and a target pose,
-solve and sample both rod shapes to obtain $s$ and $s^{*}$, and compute the initial
-shape error $e=s^{*}-s$ and its norm. Visualise the current rod, its sampled state, the
-grippers, and the target. (See \texttt{code/ex1\_setup\_*.py}.)
+Define two end-effector pose vectors, a nominal pose $r$ and a target pose $r^{*}$.
+For each, solve the rod equilibrium and sample it to obtain the corresponding feature
+vectors $s$ and $s^{*}$. Compute the shape error $e=s^{*}-s$ and its norm $\lVert e\rVert$.
+Plot the current rod, its sampled features, the grippers, and the target.
+(See \texttt{code/ex1\_setup\_*.py}.)
 \end{labexercise}
 
 % ===========================================================
@@ -508,24 +511,25 @@ identical. Under point coordinates the state changes; under curvature it does no
 \label{fig:u-shape-verdict}
 \end{figure}
 
-No choice of $s$ is universally correct; it depends on what the controller must achieve.
-Use point coordinates when the task cares about \emph{where} the rod is; use a
-rigid-motion-invariant representation when only the shape matters. The choice of $s$ also
-reshapes the Jacobian: a gripper motion that produces $\dot s \neq 0$ under one
-representation may produce $\dot s = 0$ under another. This directly affects the
+No choice of $s$ is universally correct; it depends on the objective. Use point
+coordinates when the position of the rod matters; use a rigid-motion-invariant
+representation when only the shape matters. The choice of $s$ also changes the Jacobian:
+a gripper motion that produces $\dot s \neq 0$ under one representation may produce
+$\dot s = 0$ under another. This directly affects the
 observability failure mode of \S\ref{sec:taxonomy}.
 
 Finally, representations can be combined. For instance, $s$ may stack both point
 coordinates and curvatures,
 \[
-    s=[\,x_1,y_1,\dots,x_M,y_M,\;\; \theta_{2}-\theta_1,\dots,\theta_{M}-\theta_{M-1}\,]^{\top}.
+    s=[\,x_1,y_1,\dots,x_P,y_P,\;\; \theta_{2}-\theta_1,\dots,\theta_{P}-\theta_{P-1}\,]^{\top}.
 \]
 
 \begin{labexercise}[\texttt{ex2\_representation}]
-Implement the three representations (point coordinates, edge vectors, and curvature)
-as functions of the sampled points. Apply a rigid motion (translation, then
-translation with rotation) to a U-shape and measure $\|\Delta s\|$ for each
-representation, reproducing the hierarchy of Figure~\ref{fig:u-shape-verdict}.
+Implement the three feature maps (point coordinates, edge vectors, and curvature) as
+functions of the sampled points. Apply a rigid transformation to a U-shape, first a pure
+translation and then a translation combined with a rotation, and for each feature map
+compute the change $\|\Delta s\|$ it induces. Confirm the ordering of
+Figure~\ref{fig:u-shape-verdict}.
 (See \texttt{code/ex2\_representation\_*.py}.)
 \end{labexercise}
 
@@ -678,10 +682,11 @@ directions in which the rod responds least.
 \end{figure}
 
 \begin{labexercise}[\texttt{ex3\_jacobian}]
-Estimate $J$ at the nominal EE pose by finite differences (move each DoF a little), obtain
-its rank, manipulability $w$, and condition number $\kappa$ from the singular values, then
-close the loop with $\Delta r=\alpha J^{+}(s^{*}-s)$ and observe the error decrease, as in
-Figure~\ref{fig:closed-loop}. (See \texttt{code/ex3\_jacobian\_*.py}.)
+Estimate $J$ at the nominal EE pose by finite differences: perturb each of the $m$ DoF by
+a small amount and record the resulting change in $s$. Obtain the rank, manipulability
+$w$, and condition number $\kappa$ from the singular values of $J$. Then close the loop
+with the step $\Delta r=\alpha J^{+}(s^{*}-s)$ and confirm that $\lVert e\rVert$
+decreases, as in Figure~\ref{fig:closed-loop}. (See \texttt{code/ex3\_jacobian\_*.py}.)
 \end{labexercise}
 
 % ===========================================================

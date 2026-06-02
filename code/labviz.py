@@ -42,7 +42,7 @@ def draw_rod(ax, nodes, color=ROD, lw=3.0, label=None, alpha=1.0, zorder=2):
 
 
 def draw_samples(ax, pts, color=SAMPLE, s=90, label=None, zorder=4):
-    """Draw the sampled feature points (M, 2), the measured state."""
+    """Draw the sampled feature points (P, 2), the measured state."""
     ax.scatter(pts[:, 0], pts[:, 1], s=s, color=color, edgecolors=INK,
                linewidths=0.8, label=label, zorder=zorder)
 
@@ -61,19 +61,19 @@ def legend_below(ax, ncol=3, fontsize=8):
               fontsize=fontsize, frameon=True, borderaxespad=0.0)
 
 
-def draw_matrix(ax, M, title=None, xticklabels=None, cmap="coolwarm",
+def draw_matrix(ax, mat, title=None, xticklabels=None, cmap="coolwarm",
                 vmax=None, fmt="{:.1f}", fontsize=6.5):
     """Render a matrix as an annotated heat-map (one cell per entry)."""
-    M = np.asarray(M, float)
-    vmax = vmax if vmax is not None else (np.abs(M).max() or 1.0)
-    ax.imshow(M, cmap=cmap, vmin=-vmax, vmax=vmax, aspect="equal")
-    for (i, j), v in np.ndenumerate(M):
+    mat = np.asarray(mat, float)
+    vmax = vmax if vmax is not None else (np.abs(mat).max() or 1.0)
+    ax.imshow(mat, cmap=cmap, vmin=-vmax, vmax=vmax, aspect="equal")
+    for (i, j), v in np.ndenumerate(mat):
         ax.text(j, i, fmt.format(v), ha="center", va="center",
                 fontsize=fontsize, color="0.12")
     ax.set_yticks([])
     if xticklabels is not None:
-        ax.set_xticks(range(M.shape[1])); ax.set_xticklabels(xticklabels,
-                                                             fontsize=8)
+        ax.set_xticks(range(mat.shape[1])); ax.set_xticklabels(xticklabels,
+                                                               fontsize=8)
     else:
         ax.set_xticks([])
     if title:

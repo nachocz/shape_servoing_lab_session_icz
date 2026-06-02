@@ -23,8 +23,8 @@ Public API used by the exercises
 --------------------------------
     rod = Rod()                                  # default parameters
     nodes  = rod.solve(left_pose, right_pose)    # equilibrium, shape (N, 2)
-    pts    = rod.sample_points(nodes)            # M feature points, shape (M, 2)
-    s      = rod.shape_state(left_pose, right_pose)   # flattened state in R^2M
+    pts    = rod.sample_points(nodes)            # P feature points, shape (P, 2)
+    s      = rod.shape_state(left_pose, right_pose)   # flattened state in R^2P
 
     grasp_vector(left_pose, right_pose)          # -> r in R^6
     split_grasp(r)                               # -> (left_pose, right_pose)
@@ -167,7 +167,7 @@ class Rod:
 
     # ---- feature sampling --------------------------------------------------- #
     def sample_points(self, nodes: np.ndarray, n_samples: int = 5) -> np.ndarray:
-        """Sample ``n_samples`` points uniformly by arclength (M, 2).
+        """Sample ``n_samples`` points uniformly by arclength (P, 2).
 
         These stacked 2D coordinates are the measured shape used by the controller.
         """
@@ -181,7 +181,7 @@ class Rod:
 
     def shape_state(self, left_pose, right_pose, n_samples: int = 5,
                     warm_start: bool = True) -> np.ndarray:
-        """Convenience: solve, sample, and flatten to the state s in R^{2M}."""
+        """Convenience: solve, sample, and flatten to the state s in R^{2P}."""
         nodes = self.solve(left_pose, right_pose, warm_start=warm_start)
         return self.sample_points(nodes, n_samples).reshape(-1)
 

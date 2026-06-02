@@ -7,9 +7,9 @@ Goal of this exercise
 ---------------------
 The feature vector s is a *choice*. Different choices keep different information
 about the rod and therefore "see" different changes. We compare three classic
-representations of the SAME set of sampled points P = (p_1, ..., p_M):
+representations of the SAME set of sampled points P = (p_1, ..., p_P):
 
-    1. point coordinates   s = [x_1, y_1, ..., x_M, y_M]
+    1. point coordinates   s = [x_1, y_1, ..., x_P, y_P]
     2. edge vectors        e_i = p_{i+1} - p_i
     3. curvature           kappa_i = turning angle between consecutive edges
 
@@ -31,7 +31,7 @@ import labviz as viz
 #  The three shape representations
 # --------------------------------------------------------------------------- #
 def rep_points(P):
-    """Point coordinates: s = [x_1, y_1, ..., x_M, y_M] in R^{2M}."""
+    """Point coordinates: s = [x_1, y_1, ..., x_P, y_P] in R^{2P}."""
     return P.reshape(-1)
 
 
@@ -66,7 +66,7 @@ def rigid_motion(P, angle_deg=0.0, translation=(0.0, 0.0)):
 
 def main():
     rod = Rod()
-    # A clear U-shape, sampled at M = 9 points.
+    # A clear U-shape, sampled at P = 9 points.
     left, right = [-1.6, 1.6, -1.2], [1.6, 1.6, 1.2]
     P = rod.sample_points(rod.solve(left, right, warm_start=False), n_samples=9)
 

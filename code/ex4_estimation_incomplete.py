@@ -51,7 +51,7 @@ def offline_jacobian(rod, r0, n_samples=5):
             dR_cols.append(r - r0)
             dS_cols.append(s - s0)
     dR = np.column_stack(dR_cols)            # (6, K)
-    dS = np.column_stack(dS_cols)            # (2M, K)
+    dS = np.column_stack(dS_cols)            # (2P, K)
     # TODO (A): least-squares fit of  dS = J_hat dR.  Use the pseudo-inverse:
     #           J_hat = dS @ pinv(dR).
     J_hat = ...

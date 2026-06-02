@@ -33,7 +33,7 @@ DOF_LABELS = ["xL", "yL", "thL", "xR", "yR", "thR"]
 #  (A) the interaction Jacobian by finite differences
 # --------------------------------------------------------------------------- #
 def finite_diff_jacobian(rod, r, n_samples=5, eps=1e-3):
-    """Central-difference Jacobian J = ds/dr at the grasp r, shape (2M, 6)."""
+    """Central-difference Jacobian J = ds/dr at the grasp r, shape (2P, 6)."""
     r = np.asarray(r, float)
     m = 2 * n_samples
     J = np.zeros((m, 6))

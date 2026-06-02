@@ -1,13 +1,16 @@
 # Shape Servoing of Deformable Objects: Lab Session
 
-A short, self-contained set of Python exercises that build, one step at a time, a
-data-driven shape controller for a deformable linear object (a planar elastic
-rod). Two grippers hold the rod; you command their end-effector poses, measure a
-few points on the rod, and drive those points to a target by estimating and
-inverting the interaction Jacobian.
+This repository is a self-contained lab session on Jacobian-based shape servoing
+of a deformable object. The object is a planar elastic rod held at both ends by
+two robot grippers. Each robot imposes an end-effector pose on its end of the rod;
+a perception step measures a small set of points along the rod; and a controller
+adjusts the poses so that those points reach a target configuration. The controller
+uses no mechanical model of the rod. Instead it estimates the interaction Jacobian,
+the local linear map from gripper motion to shape change, from measured data and
+inverts it to compute each command.
 
-This folder is everything you need: the lecture notes, the lab handout, the code,
-and the Python requirements.
+The folder contains the lecture notes, the lab handout, the exercise code, and the
+Python requirements. Everything needed to run the lab is included.
 
 ## Contents
 
@@ -21,7 +24,7 @@ shape_servoing_lab_session/
   code/                 the exercises and the rod back-end
     dlo.py              the elastic-rod simulator (provided; do not edit)
     labviz.py           plotting helpers (provided; do not edit)
-    exN_..._incomplete.py   the script you edit (look for TODO)
+    exN_..._incomplete.py   the file to complete (marked TODO)
     exN_..._solution.py     the worked answer, for reference
   source/               LaTeX sources and the figure-generation script (optional)
 ```
@@ -59,7 +62,7 @@ Work from the `code/` directory so the scripts can import the rod back-end:
 
 ```bash
 cd code
-python ex1_setup_incomplete.py     # your version (fill in the TODOs first)
+python ex1_setup_incomplete.py     # complete the TODOs, then run
 python ex1_setup_solution.py       # the worked answer
 ```
 
@@ -82,11 +85,12 @@ Work through them in order. Each one corresponds to one section of
 
 ## Notation (control convention)
 
-`n` is the state dimension and `m` the actuation dimension. The measured shape is
-`s` in R^n (n = 10, five sampled points); the commanded end-effector pose is `r`
-in R^m (m = 6, two 3-DoF grippers); the target is `s*` and the error is
-`e = s* - s`. The interaction Jacobian `J` in R^(n x m) satisfies `ds = J dr`,
-and `J_hat` is the estimate the controller uses.
+In the control convention used throughout, `n` is the state (feature) dimension and
+`m` the actuation dimension. The measured shape is `s` in R^n, with `n = 2P = 10`
+obtained from `P = 5` sampled points; the commanded end-effector pose is `r` in R^m,
+with `m = 6` (two grippers, three degrees of freedom each). The target shape is `s*`
+and the shape error is `e = s* - s`. The interaction Jacobian `J` in R^(n x m)
+satisfies `ds = J dr`, and `J_hat` is the estimate the controller uses.
 
 ## Rebuilding the documents (optional)
 
