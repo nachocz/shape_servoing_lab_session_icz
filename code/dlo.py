@@ -185,6 +185,26 @@ class Rod:
         nodes = self.solve(left_pose, right_pose, warm_start=warm_start)
         return self.sample_points(nodes, n_samples).reshape(-1)
 
+    def true_jacobian(self, left_pose, right_pose, n_samples: int = 5,
+                      eps: float = 1e-3) -> np.ndarray:
+        """Interaction Jacobian ds/dr of the sampled point-coordinate features,
+        by central finite differences.
+
+        This is an *oracle*, provided for analysis and comparison: the model-free
+        controller never has it (it estimates ``J_hat`` from data instead), but
+        the failure-mode study uses it to reveal the mechanics behind a
+        singularity.
+        """
+        r = grasp_vector(left_pose, right_pose)
+        J = np.zeros((2 * n_samples, 6))
+        for j in range(6):
+            rp = r.copy(); rp[j] += eps
+            rm = r.copy(); rm[j] -= eps
+            s_plus  = self.shape_state(*split_grasp(rp), n_samples, warm_start=False)
+            s_minus = self.shape_state(*split_grasp(rm), n_samples, warm_start=False)
+            J[:, j] = (s_plus - s_minus) / (2 * eps)
+        return J
+
     # ---- elastic stability (used only by the failure-mode exercise) --------- #
     def straight_free_coords(self, left_pose, right_pose) -> np.ndarray:
         """Free-node coordinates of the perfectly straight chord between the

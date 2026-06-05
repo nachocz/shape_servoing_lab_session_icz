@@ -8,56 +8,69 @@ points and pitfalls for each exercise. The student-facing material is
 ## Summary
 
 The lab builds a complete model-free shape controller for a planar elastic rod.
-Two grippers impose end-effector poses on the rod; the rod settles to an elastic
-equilibrium; a few sampled points form the measured state; the controller drives
-that state to a target by estimating and inverting the interaction Jacobian.
+The controller's actuation space is the six-dimensional end-effector pose vector
+$r=[x_L,y_L,\theta_L,x_R,y_R,\theta_R]^\top$; its feature space is the ten-dimensional
+sampled-point vector $s=[x_1,y_1,\dots,x_5,y_5]^\top$. Two grippers impose EE
+poses on the rod; the rod settles to an elastic equilibrium; a few sampled points
+form the measured state; the controller drives that state to a target by estimating
+and inverting the interaction Jacobian.
 
 * Total time: about 2.5 to 3 hours, plus 10 minutes for environment setup.
 * Prerequisites: linear algebra (matrix rank, least squares, the SVD and the
   pseudo-inverse) and basic Python with NumPy. No prior robotics is assumed.
-* Each exercise is one script with a few `TODO` lines. Students edit
-  `exN_..._incomplete.py`; `exN_..._solution.py` is the reference answer.
+* Each exercise is its own script (`ex1_setup.py` ... `ex5_failure_modes.py`),
+  completed in order; each imports the functions written in the earlier ones. The
+  `*_solution.py` files are the reference answers. Students choose the grasps
+  (Exercise 1) and the exploration amplitudes (Exercise 3) themselves, so their
+  exact numbers vary; the values below are for the suggested example.
 * The rod simulator `dlo.py` and the plotting helpers `labviz.py` are provided
   and are not meant to be edited. Students may treat `dlo.py` as a black box: it
   returns the equilibrium shape for any commanded pose.
 
 Notation follows the control convention: `n` is the state dimension (here 10) and
-`m` the actuation dimension (here 6). The plant outputs the rod's true physical
-state `x` (its equilibrium configuration); a perception step maps `x` to the
-feature vector `s` in R^n that the controller uses. The Jacobian `J` is `n x m`
-and satisfies `ds = J dr`; `J_hat` is its estimate.
+`m` the actuation dimension (here 6). The controller's actuation space is the
+end-effector pose `r \in R^6` and its feature space is the sampled-point state
+`s \in R^{10}`. The plant outputs the rod's true physical state `x` (its
+equilibrium configuration); a perception step maps `x` to the feature vector `s`
+that the controller uses. The Jacobian `J` is `n x m` and satisfies `ds = J dr`;
+`J_hat` is its estimate.
 
-A quick way to check a submission is to diff the student output against the
-solution output, or to run the matching `_solution.py` and compare the printed
-numbers and the saved figure.
+A quick way to check a submission is to run the matching `exN_..._solution.py`
+scripts and compare the printed numbers and saved figures against the student's.
 
 ---
 
 ## Exercise 1: the shape-servoing problem (about 15 min)
 
-**Goal.** Make the two spaces concrete and measure the quantity the controller
-minimises. There is no control yet.
+**Goal.** Define the controller's actuation and feature spaces, obtain the current
+and target feature vectors, and compute the shape error the later controller will
+reduce. There is no control yet; the student chooses two grasps and measures the
+shape response for each.
 
 **Intended solution.**
 
 ```python
-r0 = grasp_vector(left0, right0)      # TODO (1): stack two 3-DoF poses into R^6
-e  = s_star - s0                      # TODO (2): the shape error
-err_norm = np.linalg.norm(e)
+# the student chooses two grasps, e.g.
+left0,  right0  = [-3.0, 1.0, 0.0], [3.0, 1.0, 0.0]
+left_t, right_t = [-3.5, 1.5, 0.5], [3.5, 0.5, -0.5]
+# completes sampled_points (rod.solve then rod.sample_points), then:
+P0, Pt = sampled_points(rod, left0, right0), sampled_points(rod, left_t, right_t)
+s0, s_star = P0.reshape(-1), Pt.reshape(-1)
+e = s_star - s0
 ```
 
 **Expected output.**
 
 ```
-actuation r in R^6      (two 3-DoF grippers)
-feature   s in R^10     (5 sampled points)
-initial shape error ||s* - s|| = 1.302
+Exercise 1: dim r = 6, dim s = 10, ||s* - s|| = 1.321
 ```
+(for the suggested example grasps; a different choice gives a different `||e||`)
 
 **Teaching points.** The actuation vector `r` is the end-effector pose, not a
-joint configuration. The state `s` is a choice (here, sampled point coordinates),
-not the rod's true infinite-dimensional shape. The arrows in the figure are the
-per-point contributions to `e`.
+joint configuration. The controller's state `s` is a feature vector chosen from
+sensor samples, here flattened point coordinates, not the rod's true
+infinite-dimensional shape. The arrows in the figure are the per-point
+contributions to the shape error `e`.
 
 ---
 
@@ -112,87 +125,98 @@ when turning angles approach +/- pi.
 
 ---
 
-## Exercise 3: the interaction Jacobian and its inverse (about 40 min)
+## Exercise 3: offline Jacobian estimation (about 40 min)
 
-**Goal.** Build `J = ds/dr` by finite differences, characterise its rank and
-conditioning from the singular values, and close the control loop with the
-pseudo-inverse.
+**Goal.** Estimate the interaction Jacobian `J_hat^(0)` offline by least-squares
+regression over exploration data, and characterise its conditioning from the SVD.
+The controller never computes a "true" Jacobian; finite differences live only in
+the rod's `true_jacobian` oracle, used in Exercise 5.
 
 **Intended solution.**
 
 ```python
-# (A) central-difference column
-s_plus  = rod.shape_state(*split_grasp(rp), n_samples, warm_start=False)
-s_minus = rod.shape_state(*split_grasp(rm), n_samples, warm_start=False)
-J[:, j] = (s_plus - s_minus) / (2 * eps)
+# (A) offline regression: explore each DoF, gather the changes, then least-squares fit
+s0 = features(rod, *split_grasp(r0), warm_start=False)
+for dof in range(6):
+    for frac in explore_fracs:
+        r = r0.copy(); r[dof] += frac * explore_amp[dof]
+        s = features(rod, *split_grasp(r), warm_start=True)
+        dR_cols.append(r - r0); dS_cols.append(s - s0)
+dR = np.column_stack(dR_cols); dS = np.column_stack(dS_cols)
+J_hat = dS @ np.linalg.pinv(dR)
 
 # (B) SVD metrics
-manip = float(np.prod(S))            # manipulability w = product of singular values
-cond  = float(S[0] / S[-1])          # condition number kappa = sigma_max / sigma_min
-
-# (C) pseudo-inverse control step
-Jpinv = np.linalg.inv(J.T @ J) @ J.T   # or np.linalg.pinv(J)
-dr    = gain * (Jpinv @ e)
+S = np.linalg.svd(J, compute_uv=False)
+rank = int(np.sum(S > tol * S[0]))
+w    = float(np.prod(S))             # manipulability
+cond = float(S[0] / S[-1])           # condition number
 ```
 
 **Expected output.**
 
 ```
-J has shape (10, 6)  (10 shape features x 6 gripper DoF)
-singular values: [2.477 1.585 1.32  0.918 0.275 0.149]
-rank = 6/6     manipulability w = 0.195     condition number kappa = 16.6
-shape error ||e||: 1.302 -> 0.010  in 82 iterations  (gain alpha = 0.05)
+Exercise 3: offline fit residual ||dS - J_hat dR|| = 0.307
+            J_hat shape (10, 6), rank 6/6, w = 0.199, kappa = 16.9
 ```
+(for the suggested grasps and exploration moves; the singular values appear in the figure)
 
-**Teaching points.** The Jacobian is the local slope of the rod's response. Full
-column rank (6) means each gripper DoF produces an independent shape change. The
-small gain (alpha = 0.05) is deliberate: it produces a long, smooth error curve
-that is easy to read, and the per-iteration action `dr` shrinks to zero as the
-error vanishes. Ask students to relate the smallest singular value (0.149) to the
-largest entries of `J_hat^+` and to the size of the first commanded step.
+**Teaching points.** The estimate is recovered from data alone -- there is no model.
+Full column rank (6) means each gripper DoF produces an independent shape change. The
+smallest singular value is the least-responsive direction and sets the conditioning; it
+becomes the largest gain of `J_hat^+` in Exercise 4, so the first commanded step is
+largest along it. The estimate's `kappa` (16.9) is close to the true Jacobian's (16.6),
+a sign the regression is accurate.
 
-**Pitfalls.** The pseudo-inverse here is the left inverse `(J^T J)^{-1} J^T`,
-valid because `J` is tall and full column rank. `np.linalg.pinv(J)` is the robust
-alternative and gives the same result. A larger gain converges in fewer steps but
-makes the trends harder to read; suggest `alpha = 0.3` as a contrast.
+**Pitfalls.** Students must build the *whole* regression -- gather `dR`, `dS`, then
+`dS @ pinv(dR)` -- not solve columns by division. The exploration moves must span all
+six DoF (we actuate each separately) and stay small enough to remain roughly linear.
 
 ---
 
-## Exercise 4: estimating and updating the Jacobian (about 40 min)
+## Exercise 4: closing the loop with an online update (about 40 min)
 
-**Goal.** Replace the known Jacobian with an estimate. Fit it offline by least
-squares, then keep it current online with the Broyden update.
+**Goal.** Close the loop: invert the offline estimate `J_hat^(0)` (from Exercise 3)
+with the pseudo-inverse, and keep it current with the Broyden update, driving `s` to
+the target.
 
 **Intended solution.**
 
 ```python
-# (A) offline least-squares fit
-J_hat = dS @ np.linalg.pinv(dR)
-
-# (B) Broyden rank-one update
+# (A) Broyden rank-one update
 return J_hat + np.outer(ds - J_hat @ dr, dr) / (dr @ dr)
+
+# (B) the control loop (in main), starting from r0 and J_hat0 = offline_jacobian(...)
+s_star = features(rod, left_t, right_t, warm_start=False)
+r, Jh = r0.copy().astype(float), J_hat0.copy()
+s = features(rod, *split_grasp(r), warm_start=False)
+hist, actions = [np.linalg.norm(s_star - s)], []
+for _ in range(max_iters):
+    e = s_star - s
+    if np.linalg.norm(e) < tol: break
+    dr = gain * (np.linalg.pinv(Jh) @ e)
+    s_prev = s.copy(); r = r + dr
+    s = features(rod, *split_grasp(r), warm_start=True)
+    ds = s - s_prev
+    if USE_BROYDEN: Jh = broyden_update(Jh, dr, ds)
+    actions.append(dr); hist.append(np.linalg.norm(s_star - s))
 ```
 
 **Expected output.**
 
 ```
-offline fit residual ||dS - J_hat dR||_F = 0.307
-offline estimate error ||J_hat - J_true||_F = 0.135
-fixed   J_hat:  1.32 -> 0.010  in 307 iters  (slow)
-Broyden J_hat:  1.32 -> 0.010  in 97 iters  (~3x faster, gain alpha = 0.05)
+Exercise 4: control loop ||e|| 1.321 -> 0.010 in 97 iters  (gain 0.05, Broyden=True)
 ```
+With `USE_BROYDEN = False` the same loop needs roughly 300 iterations.
 
-**Teaching points.** The offline fit recovers a good local Jacobian from the
-calibration data. As the rod deforms away from the calibration pose, a fixed
-estimate loses accuracy, so the loop converges slowly; the Broyden update keeps
-the estimate current and convergence stays fast. The top panel of the figure
-shows the relation `ds = J_hat dr` as column vectors: the residual
-`ds - J_hat dr` is exactly what the update corrects.
+**Teaching points.** The offline estimate is a good *local* model. As the rod deforms
+away from where it was measured, a fixed estimate loses accuracy and the loop slows; the
+Broyden update keeps it current, so convergence stays fast. The whole loop is the
+student's to write -- the handout gives only high-level pseudocode.
 
-**Pitfalls.** `np.outer` is needed to form the rank-one matrix; `*` would not.
-The denominator `dr @ dr` can be small when the step is small. This is the same
-term that causes the buckling failure in Exercise 5, where a small `dr` paired
-with a large `ds` injects a large spurious correction. Worth previewing here.
+**Pitfalls.** `np.outer` is needed to form the rank-one Broyden matrix; `*` would not.
+The denominator `dr @ dr` can be small when the step is small -- the same term that
+causes the buckling failure in Exercise 5, where a small `dr` paired with a large `ds`
+injects a large spurious correction.
 
 ---
 
@@ -203,8 +227,9 @@ with a large `ds` injects a large spurious correction. Worth previewing here.
 **Intended solution.**
 
 ```python
-# (1) controllability: taut state
-smin.append(S[-1]); w.append(np.prod(S)); kappa.append(S[0] / S[-1])
+# (1) controllability: taut state, via the rod's true_jacobian oracle
+S, _, w_s, k_s = svd_metrics(rod.true_jacobian([-sep/2, 1, 0], [sep/2, 1, 0]))
+smin.append(S[-1]); w.append(w_s); kappa.append(k_s)
 
 # (2) observability: antisymmetric motion (left up, right down)
 left  = [-3.0, 1.0 + d, 0.0]
@@ -243,18 +268,18 @@ rest length down into compression; the zero crossing is the buckling onset.
 * Per exercise, a quick check is that the printed numbers match the solution and
   the saved figure looks like the one embedded in `lab_handout.pdf`.
 * Good short questions: why is the first commanded step largest along the
-  least-responsive direction (Exercise 3); why does a fixed estimate slow but not
-  stop convergence (Exercise 4); which failure modes share the signature
+  least-responsive direction (Exercise 3 / 4); why does a fixed estimate slow but
+  not stop convergence (Exercise 4); which failure modes share the signature
   `dr != 0, ds = 0` and how to tell them apart (Exercise 5).
 
 ## Extensions for stronger students
 
-* Re-run Exercise 3 with the curvature features from Exercise 2 and compare the
-  Jacobian and the conditioning.
+* Set `FEATURE` to curvature in Exercise 2 and compare the estimate and the
+  conditioning in Exercise 3, and the convergence in Exercise 4.
 * Make the rod floppier (`Rod(k_bend=1.0)`) or heavier (`Rod(gravity=1.0)`) and
   observe the effect on convergence and on the failure thresholds.
-* In Exercise 4, plot `||J_hat - J_true||` over the iterations to see how the
-  Broyden estimate tracks the changing true Jacobian.
+* In Exercise 4, plot `||J_hat - rod.true_jacobian(...)||` over the iterations to
+  see how the Broyden estimate tracks the changing true Jacobian.
 
 ## Rebuilding figures and PDFs
 
@@ -268,7 +293,6 @@ latexmk -pdf lecture_notes.tex
 latexmk -pdf lab_handout.tex
 ```
 
-The handout embeds the five `figs/ex*.png` files. These are produced by running
-the solution scripts (`code/exN_..._solution.py`), which write `ex*.png` next to
-themselves; copy those into `source/figs/` before rebuilding the handout if an
-exercise has changed.
+The handout embeds the five `figs/ex*.png` files; each `exN` figure is written by
+the matching `code/exN_..._solution.py`. Copy the resulting `code/ex*.png` into
+`source/figs/` before rebuilding the handout if an exercise has changed.

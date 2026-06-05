@@ -1,144 +1,71 @@
 """
-Exercise 5: The three ways the loop fails (SOLUTION)
-======================================================
-Companion to section "Three ways the loop fails" of the notes.
+Exercise 5: the three ways the loop fails (solution, stand-alone)
+================================================================
+A separate, diagnostic study. Rather than driving the shape, we sweep the rod
+through three singular situations and read each one's numerical signature. The
+conditioning analysis uses the rod's `true_jacobian` oracle -- a Jacobian the
+model-free controller never has, used here only to reveal the mechanics.
 
-Goal of this exercise
----------------------
-Reproduce, with the same rod and Jacobian tools as before, each of the three
-singularities, and see its numerical signature directly.
+Reuses `svd_metrics` from Exercise 3; otherwise it stands alone.
 
-    (1) CONTROLLABILITY (taut state). Pull the rod straight by increasing the
-        separation between the grippers. The columns of J collapse:
-        sigma_min -> 0, w -> 0, kappa -> infinity. J^+ would then amplify
-        commands without bound.
-
-    (2) OBSERVABILITY (insensitive feature). Move one gripper up while the other
-        moves down by the same amount. The rod clearly deforms (the full state
-        moves a lot), but a symmetric scalar feature (the midpoint height)
-        stays put. That feature is insensitive to the deformation.
-
-    (3) MECHANICAL INSTABILITY (buckling). Compress the rod by reducing the
-        gripper separation. The smallest eigenvalue of the elastic-energy
-        Hessian crosses zero: the straight equilibrium becomes unstable and the
-        rod snaps.
-
-Run:  python ex5_failure_modes_solution.py
+Run from this `code/` directory:
+    python ex5_failure_modes_solution.py
 """
 import numpy as np
-import matplotlib.pyplot as plt
 
-from dlo import Rod, split_grasp
+from dlo import Rod
 import labviz as viz
+from ex3_offline_jacobian_solution import svd_metrics
 
 
-def finite_diff_jacobian(rod, r, n_samples=5, eps=1e-3):
-    r = np.asarray(r, float); J = np.zeros((2 * n_samples, 6))
-    for j in range(6):
-        rp = r.copy(); rp[j] += eps; rm = r.copy(); rm[j] -= eps
-        J[:, j] = (rod.shape_state(*split_grasp(rp), n_samples, warm_start=False)
-                   - rod.shape_state(*split_grasp(rm), n_samples,
-                                     warm_start=False)) / (2 * eps)
-    return J
-
-
-# --------------------------------------------------------------------------- #
-#  (1) controllability: the taut-state curve
-# --------------------------------------------------------------------------- #
 def taut_curve(rod, separations):
+    """(1) Pull the rod straight and track the conditioning of its Jacobian."""
     smin, w, kappa = [], [], []
     for sep in separations:
-        r = np.array([-sep / 2, 1.0, 0.0, sep / 2, 1.0, 0.0])
-        S = np.linalg.svd(finite_diff_jacobian(rod, r), compute_uv=False)
-        # sigma_min, manipulability w = prod(sigma), condition number kappa.
-        smin.append(S[-1])
-        w.append(np.prod(S))
-        kappa.append(S[0] / S[-1])
+        J = rod.true_jacobian([-sep / 2, 1.0, 0.0], [sep / 2, 1.0, 0.0])
+        S, _, w_sep, kappa_sep = svd_metrics(J)
+        smin.append(S[-1]); w.append(w_sep); kappa.append(kappa_sep)
     return np.array(smin), np.array(w), np.array(kappa)
 
 
-# --------------------------------------------------------------------------- #
-#  (2) observability: a feature insensitive to an antisymmetric deformation
-# --------------------------------------------------------------------------- #
 def observability_curve(rod, deltas):
+    """(2) An antisymmetric motion that a symmetric feature misses."""
     s0 = rod.shape_state([-3.0, 1.0, 0.0], [3.0, 1.0, 0.0], warm_start=False)
     full, feat = [], []
     for d in deltas:
-        # left gripper rises by d, right gripper drops by d (antisymmetric).
-        left  = [-3.0, 1.0 + d, 0.0]
-        right = [ 3.0, 1.0 - d, 0.0]
-        s = rod.shape_state(left, right, warm_start=False)
-        full.append(np.linalg.norm(s - s0))      # full-state change
-        feat.append(abs(s[5] - s0[5]))            # midpoint-height change
+        s = rod.shape_state([-3.0, 1.0 + d, 0.0], [3.0, 1.0 - d, 0.0],
+                            warm_start=False)
+        full.append(np.linalg.norm(s - s0))        # full-state change
+        feat.append(abs(s[5] - s0[5]))             # midpoint-height change
     return np.array(full), np.array(feat)
 
 
-# --------------------------------------------------------------------------- #
-#  (3) mechanical instability: the buckling eigenvalue
-# --------------------------------------------------------------------------- #
 def buckling_curve(rod, separations):
+    """(3) The smallest eigenvalue of the straight-rod energy Hessian."""
     return np.array([rod.straight_min_eig(sep, y=1.0) for sep in separations])
 
 
 def main():
     rod = Rod()
-    # The observability demo uses a gravity-free rod so the symmetry is exact.
-    rod_sym = Rod(gravity=0.0)
+    rod_sym = Rod(gravity=0.0)                      # exact symmetry for case (2)
 
     seps_taut = np.linspace(6.0, 7.2, 18)
     smin, w, kappa = taut_curve(rod, seps_taut)
-
     deltas = np.linspace(0.0, 0.8, 18)
     full, feat = observability_curve(rod_sym, deltas)
-
     seps_buck = np.linspace(6.6, 4.8, 22)
     lam = buckling_curve(rod, seps_buck)
-    cross = np.argmax(lam < 0)            # first separation where it goes unstable
+    cross = int(np.argmax(lam < 0))
 
+    # ---- provided: report and visualise (do not edit) --------------------------
     print(f"(1) taut:   sigma_min {smin[0]:.3f} -> {smin[-1]:.3f},  "
           f"kappa {kappa[0]:.0f} -> {kappa[-1]:.0f}")
     print(f"(2) observ: full-state ||ds|| up to {full[-1]:.2f}, "
           f"but midpoint feature stays <= {feat.max():.4f}")
     print(f"(3) buckle: lambda_min crosses 0 near separation {seps_buck[cross]:.2f}")
-
-    # ----- three-panel figure -------------------------------------------------
-    fig, ax = plt.subplots(1, 3, figsize=(14, 4.3))
-
-    # (1) controllability
-    ax[0].plot(seps_taut, smin, "-o", color=viz.GRIP_L, ms=3,
-               label=r"$\sigma_{\min}$")
-    ax[0].plot(seps_taut, w, "-s", color=viz.ROD, ms=3, label=r"$w$")
-    ax[0].set_title("(1) Controllability: taut state", color=viz.INK,
-                    fontweight="bold")
-    ax[0].set_xlabel("gripper separation"); ax[0].set_ylabel(r"$\sigma_{\min}$, $w$")
-    axk = ax[0].twinx()
-    axk.plot(seps_taut, kappa, "--", color="0.45", label=r"$\kappa$")
-    axk.set_ylabel(r"condition number $\kappa$", color="0.45")
-    ax[0].legend(loc="upper right", fontsize=8)
-
-    # (2) observability
-    ax[1].plot(deltas, full, "-o", color=viz.ROD, ms=3,
-               label="full state $\\|\\Delta s\\|$")
-    ax[1].plot(deltas, feat, "-s", color=viz.GRIP_L, ms=3,
-               label="midpoint-height feature")
-    ax[1].set_title("(2) Observability: an insensitive feature", color=viz.INK,
-                    fontweight="bold")
-    ax[1].set_xlabel("antisymmetric gripper motion $\\delta$")
-    ax[1].set_ylabel(r"$|\Delta s|$"); ax[1].legend(fontsize=8)
-
-    # (3) mechanical instability
-    ax[2].plot(seps_buck, lam, "-o", color=viz.GRIP_R, ms=3)
-    ax[2].axhline(0, color="0.6", lw=1)
-    ax[2].plot(seps_buck[cross], lam[cross], "o", color=viz.ROD, ms=9,
-               label="buckling onset")
-    ax[2].set_title("(3) Mechanical instability: buckling", color=viz.INK,
-                    fontweight="bold")
-    ax[2].set_xlabel("gripper separation  (decreasing = more compression)")
-    ax[2].set_ylabel(r"$\lambda_{\min}(H_{\mathrm{energy}})$")
-    ax[2].invert_xaxis(); ax[2].legend(fontsize=8)
-    for a in ax:
-        a.grid(True, color="0.9"); a.set_axisbelow(True)
-    viz.finish(fig, save_as="ex5_failure_modes.png")
+    viz.plot_failure_modes(seps_taut, smin, w, kappa, deltas, full, feat,
+                           seps_buck, lam, cross, "ex5_failure_modes.png")
+    viz.show_all()
 
 
 if __name__ == "__main__":

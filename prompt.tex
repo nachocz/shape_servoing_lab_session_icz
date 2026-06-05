@@ -1,0 +1,56 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\title{Style and Rigor Guidelines for Robotics Academic Writing}
+\author{Robotics Engineering Writing Framework}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\section{Technical Precision vs. Pedantry}
+The primary goal of robotics writing is to communicate complex systems with maximum clarity, precision, and brevity. 
+\begin{itemize}
+    \begin{small}
+    \item \textbf{Define every variable:} Never introduce mathematical symbols without explaining their exact physical meaning.
+    \item \textbf{Be quantitative:} Avoid vague adjectives like ``the robot moves fast''; use ``the end-effector reaches a linear velocity of 2.0~m/s''.
+    \item \textbf{Eliminate buzzwords:} Replace pretentious phrases like ``synergistic methodological paradigm'' with ``combined force and position control''.
+    \item \textbf{Avoid anthropomorphism:} Robots do not ``think'', ``feel'', or ``want''; they ``calculate'', ``process'', or ``execute''.
+    \end{small}
+\end{itemize}
+
+\section{Core Structural Sections}
+Maintain a strict logical narrative where every section fulfills a clear mathematical or experimental role.
+\begin{itemize}
+    \begin{small}
+    \item \textbf{Introduction:} Identify the specific knowledge gap within the first two pages. Explain exactly why current state-of-the-art methods (e.g., existing SLAM or control algorithms) fail in your specific scenario.
+    \item \textbf{Problem Formulation:} State system assumptions explicitly (e.g., ``we assume a rigid-body model with zero joint friction''). Always define reference coordinate frames before introducing kinematic or dynamic equations.
+    \item \textbf{Experimental Results:} Detail all hardware specifications (motors, sensors, microcontrollers) and sampling frequencies in Hz. Always document system failure modes; scientific honesty builds credibility.
+    \end{small}
+\end{itemize}
+
+\section{Mathematical Rigor and Notation}
+Consistency in mathematics prevents misunderstandings during peer review.
+\begin{itemize}
+    \begin{small}
+    \item \textbf{Font consistency:} Use boldface for vectors and matrices ($\mathbf{x}, \mathbf{A}$) and italics for scalars ($x, a$).
+    \item \textbf{Dimensional analysis:} Verify that units on both sides of every equation match rigorously.
+    \textbf{Self-contained plots:} Ensure every figure axis includes clear labels with International System (SI) units.
+    \end{small}
+\end{itemize}
+
+\section{Grammar and Textual Flow}
+Textual clarity is just as important as code or hardware optimization.
+\begin{itemize}
+    \begin{small}
+    \item \textbf{Prefer active voice:} Use ``We designed a controller...'' instead of ``A controller was designed by us.''
+    \item \textbf{Keep sentences short:} Limit sentences to under two lines of text to preserve the logical thread.
+    \item \textbf{Logical transitions:} Connect paragraphs using explicit causal linkers (e.g., ``Therefore'', ``Consequently'', ``Conversely'').
+    \end{small}
+\end{itemize}
+
+\end{document}

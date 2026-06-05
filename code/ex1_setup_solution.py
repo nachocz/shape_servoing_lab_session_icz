@@ -1,77 +1,50 @@
 """
-Exercise 1: The shape-servoing problem (SOLUTION)
-===================================================
-Companion to section "Setup" of the notes.
+Exercise 1: the shape-servoing problem (solution)
+=================================================
+Define the nominal and target end-effector poses, measure the rod shape for each,
+and compute the flattened sampled-point feature vectors and their shape error.
+There is no control yet: this script makes the actuation space and feature space
+explicit and forms the error that later feedback control will reduce.
 
-Goal of this exercise
----------------------
-Introduce the two spaces used throughout the lab:
+Later exercises import the grasps and `sampled_points` from this file, so the
+work is reused as the controller is built up.
 
-    * the ACTUATION space   r in R^6:  what we command (two 3-DoF grippers),
-    * the FEATURE space     s in R^10: what we measure (5 sampled points).
-
-The control problem is: find an actuation r so that the measured shape s
-matches a target shape s*. Here we set up that problem: build a nominal
-actuation and a target, measure both shapes, and compute the initial shape
-error e = s* - s. Later exercises reduce e to zero.
-
-Run:  python ex1_setup_solution.py
+Run from this `code/` directory:
+    python ex1_setup_solution.py
 """
 import numpy as np
 
-from dlo import Rod, grasp_vector, split_grasp
+from dlo import Rod
 import labviz as viz
+
+# Grasps used throughout the lab (set once here; later exercises import them).
+LEFT0,  RIGHT0  = [-3.0, 1.0, 0.0],  [3.0, 1.0, 0.0]      # nominal grasp
+LEFT_T, RIGHT_T = [-3.5, 1.5, 0.5],  [3.5, 0.5, -0.5]     # target grasp
+
+
+def sampled_points(rod, left, right, warm_start=True):
+    """Solve the rod equilibrium for a grasp and return the P sampled points (P, 2)."""
+    nodes = rod.solve(left, right, warm_start=warm_start)
+    return rod.sample_points(nodes)
 
 
 def main():
-    rod = Rod()                       # the deformable object (a black box)
+    rod = Rod()
 
-    # ----- the actuation vector r in R^6 -------------------------------------
-    # A grasp is two 3-DoF poses (x, y, theta) stacked together.
-    left0  = [-3.0, 1.0, 0.0]
-    right0 = [ 3.0, 1.0, 0.0]
-    r0 = grasp_vector(left0, right0)                      # r in R^6
-
-    # A (reachable) target grasp, it defines the target shape s*.
-    left_t  = [-2.70, 1.45,  0.35]
-    right_t = [ 3.05, 0.55, -0.40]
-    r_target = grasp_vector(left_t, right_t)
-
-    # ----- the feature vector s in R^{2P} ------------------------------------
-    # Solve the rod equilibrium for each grasp and sample P=5 points along it.
-    nodes0 = rod.solve(left0, right0, warm_start=False)
-    pts0   = rod.sample_points(nodes0)
-    s0     = pts0.reshape(-1)                             # state s in R^10
-
-    nodes_t = rod.solve(left_t, right_t, warm_start=False)
-    pts_t   = rod.sample_points(nodes_t)
-    s_star  = pts_t.reshape(-1)                           # target state s*
-
-    # ----- the shape error e = s* - s ----------------------------------------
+    # measure the current and target shapes, and form the features and error
+    P0 = sampled_points(rod, LEFT0, RIGHT0, warm_start=False)
+    Pt = sampled_points(rod, LEFT_T, RIGHT_T, warm_start=False)
+    s0, s_star = P0.reshape(-1), Pt.reshape(-1)      # point-coordinate features
     e = s_star - s0
-    err_norm = np.linalg.norm(e)
 
-    print(f"actuation r in R^{r0.size}      (two 3-DoF grippers)")
-    print(f"feature   s in R^{s0.size}     ({s0.size // 2} sampled points)")
-    print(f"initial shape error ||s* - s|| = {err_norm:.3f}")
-
-    # ----- visualise the problem ---------------------------------------------
-    fig, ax = viz.new_axes(f"The control problem:  reduce  ||s* - s|| = "
-                           f"{err_norm:.2f}  to 0")
-    # target (where we want to be)
-    viz.draw_rod(ax, nodes_t, color=viz.TARGET, lw=2.0, alpha=0.9,
-                 label="target rod")
-    viz.draw_samples(ax, pts_t, color=viz.TARGET, s=60, label="target state s*")
-    # current (where we are)
-    viz.draw_rod(ax, nodes0, label="current rod")
-    viz.draw_samples(ax, pts0, label="current state s")
-    viz.draw_grippers(ax, left0, right0)
-    # error arrows from each current sample to its target
-    for p, q in zip(pts0, pts_t):
-        ax.annotate("", xy=q, xytext=p,
-                    arrowprops=dict(arrowstyle="->", color="0.4", lw=1.0))
-    viz.legend_below(ax, ncol=4, fontsize=8)   # below the axes -> no overlap
-    viz.finish(fig, save_as="ex1_setup.png")
+    # ---- provided: report and visualise (do not edit) --------------------------
+    print(f"Exercise 1: dim r = 6, dim s = {s0.size}, "
+          f"||s* - s|| = {np.linalg.norm(e):.3f}")
+    nodes0 = rod.solve(LEFT0, RIGHT0, warm_start=False)
+    nodes_t = rod.solve(LEFT_T, RIGHT_T, warm_start=False)
+    viz.plot_problem(nodes0, P0, nodes_t, Pt, LEFT0, RIGHT0,
+                     float(np.linalg.norm(e)), "ex1_setup.png")
+    viz.show_all()
 
 
 if __name__ == "__main__":

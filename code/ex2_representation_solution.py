@@ -1,62 +1,42 @@
 """
-Exercise 2: Choosing the shape representation (SOLUTION)
-=========================================================
-Companion to section "Shape representation" of the notes.
+Exercise 2: choosing the shape representation (solution)
+=======================================================
+The feature vector is a design choice. We implement three representations of the
+sampled points and see how each responds to a rigid motion (which does not deform
+the object), then pick the one the controller will use in Exercises 3 and 4.
 
-Goal of this exercise
----------------------
-The feature vector s is a *choice*. Different choices keep different information
-about the rod and therefore "see" different changes. We compare three classic
-representations of the SAME set of sampled points P = (p_1, ..., p_P):
+Imports `sampled_points` from Exercise 1.
 
-    1. point coordinates   s = [x_1, y_1, ..., x_P, y_P]
-    2. edge vectors        e_i = p_{i+1} - p_i
-    3. curvature           kappa_i = turning angle between consecutive edges
-
-We then apply a rigid transformation (translation, and translation+rotation) to
-the rod, which does NOT change its shape, and measure ||delta s|| for each
-representation. In general, the more a representation is invariant to rigid
-motion, the less it reacts to a rigid transformation of the object.
-
-Run:  python ex2_representation_solution.py
+Run from this `code/` directory:
+    python ex2_representation_solution.py
 """
 import numpy as np
-import matplotlib.pyplot as plt
 
 from dlo import Rod
 import labviz as viz
+from ex1_setup_solution import sampled_points
 
 
-# --------------------------------------------------------------------------- #
-#  The three shape representations
-# --------------------------------------------------------------------------- #
 def rep_points(P):
-    """Point coordinates: s = [x_1, y_1, ..., x_P, y_P] in R^{2P}."""
+    """Point coordinates, stacked into one flat vector."""
     return P.reshape(-1)
 
 
 def rep_edges(P):
-    """Edge vectors e_i = p_{i+1} - p_i, flattened. Invariant to translation."""
+    """Edge vectors between consecutive points (invariant to translation)."""
     return np.diff(P, axis=0).reshape(-1)
 
 
 def rep_curvature(P):
-    """Turning angle between consecutive edges. Invariant to rigid motion.
-
-    theta_i is the direction of edge i; the curvature feature is the (wrapped)
-    difference theta_{i+1} - theta_i.
-    """
+    """Turning angle between consecutive edges (invariant to any rigid motion)."""
     edges = np.diff(P, axis=0)
-    theta = np.arctan2(edges[:, 1], edges[:, 0])     # tangent angle per edge
+    theta = np.arctan2(edges[:, 1], edges[:, 0])
     dtheta = np.diff(theta)
-    return np.arctan2(np.sin(dtheta), np.cos(dtheta))  # wrap to (-pi, pi]
+    return np.arctan2(np.sin(dtheta), np.cos(dtheta))       # wrapped to (-pi, pi]
 
 
-# --------------------------------------------------------------------------- #
-#  A rigid motion (does not deform the object)
-# --------------------------------------------------------------------------- #
 def rigid_motion(P, angle_deg=0.0, translation=(0.0, 0.0)):
-    """Rotate P about its centroid by angle_deg, then translate."""
+    """Rotate the points about their centroid, then translate (no deformation)."""
     a = np.deg2rad(angle_deg)
     R = np.array([[np.cos(a), -np.sin(a)],
                   [np.sin(a),  np.cos(a)]])
@@ -64,57 +44,38 @@ def rigid_motion(P, angle_deg=0.0, translation=(0.0, 0.0)):
     return (P - c) @ R.T + c + np.asarray(translation)
 
 
+# The representation the controller uses in Exercises 3 and 4. Point coordinates
+# keep the rod's pose, so the controller can place it as well as shape it.
+FEATURE = rep_points
+
+
+def features(rod, left, right, warm_start=True):
+    """Grasp -> feature vector, via the Exercise 1 sampling and the chosen FEATURE."""
+    return FEATURE(sampled_points(rod, left, right, warm_start))
+
+
 def main():
     rod = Rod()
-    # A clear U-shape, sampled at P = 9 points.
-    left, right = [-1.6, 1.6, -1.2], [1.6, 1.6, 1.2]
-    P = rod.sample_points(rod.solve(left, right, warm_start=False), n_samples=9)
+    U = sampled_points(rod, [-1.6, 1.6, -1.2], [1.6, 1.6, 1.2], warm_start=False)
 
-    reps = {"point coords": rep_points,
-            "edge vectors": rep_edges,
-            "curvature":    rep_curvature}
-
-    # Two rigid motions that leave the SHAPE unchanged.
-    motions = {"translation":        dict(angle_deg=0,  translation=(2.5, -0.5)),
+    # ---- provided: compare the representations and visualise (do not edit) -----
+    reps = {"point coords": rep_points, "edge vectors": rep_edges,
+            "curvature": rep_curvature}
+    motions = {"translation":          dict(angle_deg=0,  translation=(2.5, -0.5)),
                "translation+rotation": dict(angle_deg=25, translation=(2.5, -0.5))}
-
+    print(f"Exercise 2: ||ds|| under a rigid motion")
     print(f"{'representation':<16}" + "".join(f"{m:>22}" for m in motions))
-    deltas = {}
+    vals_rot = []
     for name, f in reps.items():
-        s0 = f(P)
-        row = []
-        for m, kw in motions.items():
-            s1 = f(rigid_motion(P, **kw))
-            d = np.linalg.norm(s1 - s0)
-            deltas[(name, m)] = d
-            row.append(d)
+        base = f(U)
+        row = [float(np.linalg.norm(f(rigid_motion(U, **kw)) - base))
+               for kw in motions.values()]
+        vals_rot.append(row[1])
         print(f"{name:<16}" + "".join(f"{v:>22.3f}" for v in row))
-    print("\n(units differ across rows, read each value as 'zero' vs "
-          "'nonzero', not as a magnitude comparison.)")
-
-    # ----- figure: the U before/after the rigid motion + a verdict bar chart -
-    fig, (axL, axR) = plt.subplots(1, 2, figsize=(11, 4.5))
-
-    P_moved = rigid_motion(P, **motions["translation+rotation"])
-    axL.set_aspect("equal"); axL.grid(True, color="0.9"); axL.set_axisbelow(True)
-    axL.plot(*P.T, "-o", color=viz.ROD, lw=2.5, ms=6, label="original")
-    axL.plot(*P_moved.T, "-o", color=viz.GRIP_L, lw=2.5, ms=6,
-             label="after rigid transformation")
-    axL.set_title("Same shape, rigid transformation\n(translation + rotation)",
-                  color=viz.INK, fontweight="bold")
-    axL.legend(fontsize=9)
-
-    names = list(reps)
-    vals = [deltas[(n, "translation+rotation")] for n in names]
-    bars = axR.bar(names, vals, color=[viz.ROD, viz.SAMPLE, viz.TARGET],
-                   edgecolor=viz.INK)
-    axR.set_ylabel(r"$\|\Delta s\|$  after rigid transformation")
-    axR.set_title("Change in each representation\nunder a rigid transformation",
-                  color=viz.INK, fontweight="bold")
-    for b, v in zip(bars, vals):
-        axR.text(b.get_x() + b.get_width() / 2, v, f"{v:.2f}",
-                 ha="center", va="bottom", fontsize=9)
-    viz.finish(fig, save_as="ex2_representation.png")
+    print("\n(units differ across rows: read each value as 'zero' vs 'nonzero')")
+    viz.plot_representations(U, rigid_motion(U, **motions["translation+rotation"]),
+                             list(reps), vals_rot, "ex2_representation.png")
+    viz.show_all()
 
 
 if __name__ == "__main__":
